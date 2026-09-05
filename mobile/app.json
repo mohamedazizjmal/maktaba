@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Maktaba",
+    "slug": "maktaba",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.maktaba.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0D0B1E"
+      },
+      "package": "com.maktaba.app"
+    },
+    "scheme": "maktaba",
+    "plugins": [
+      "expo-router"
+    ]
+  }
+}

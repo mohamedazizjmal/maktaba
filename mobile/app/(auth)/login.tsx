@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router'
 import { LinearGradient } from 'expo-linear-gradient'
 import api from '../../lib/api'
 import { useAuthStore } from '../../store/authStore'
+import { Stack } from 'expo-router'
 
 export default function LoginScreen() {
   const router = useRouter()
@@ -33,6 +34,8 @@ export default function LoginScreen() {
   }
 
   return (
+    <>
+    <Stack.Screen options={{ headerShown: false }} />
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {/* Logo */}
       <View style={styles.logoContainer}>
@@ -84,6 +87,7 @@ export default function LoginScreen() {
         </TouchableOpacity>
       </View>
     </ScrollView>
+    </>
   )
 }
 

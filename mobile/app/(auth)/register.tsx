@@ -32,6 +32,8 @@ export default function RegisterScreen() {
   }
 
   return (
+    <>
+    <Stack.Screen options={{ headerShown: false }} />
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.logoContainer}>
         <Text style={styles.logoEmoji}>📚</Text>
@@ -81,6 +83,7 @@ export default function RegisterScreen() {
         </TouchableOpacity>
       </View>
     </ScrollView>
+    </>
   )
 }
 

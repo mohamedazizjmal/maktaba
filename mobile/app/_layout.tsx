@@ -16,12 +16,17 @@ export default function RootLayout() {
       <Stack screenOptions={{
         headerStyle: { backgroundColor: '#0D0B1E' },
         headerTintColor: '#fff',
-        headerTitleStyle: { fontWeight: 'bold' },
+        headerTitleStyle: { fontWeight: '700' },
         contentStyle: { backgroundColor: '#0D0B1E' },
       }}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="book/[id]" options={{
+          headerShown: true,
+          title: 'Book Details',
+          headerBackTitle: 'Back',
+        }} />
       </Stack>
     </>
   )

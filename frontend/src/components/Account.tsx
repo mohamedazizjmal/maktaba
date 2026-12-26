@@ -36,11 +36,13 @@ export function EditProfile({ onDone }: { onDone: () => void }) {
 }
 
 function ChangePassword({ onDone }: { onDone: () => void }) {
+  const { user, setAuth } = useAuthStore()
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const { busy, submit } = useForm(async () => {
-    await api.post('/auth/password', { current_password: current, new_password: next })
-    toast.success('Password changed')
+    const { data } = await api.post('/auth/password', { current_password: current, new_password: next })
+    if (user) setAuth(user, data.access_token)
+    toast.success('Password changed. Other devices are signed out.')
     onDone()
   }, 'Your password was not changed. Try again.')
 

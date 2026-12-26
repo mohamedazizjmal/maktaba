@@ -28,7 +28,7 @@ def clean():
     with engine.begin() as c:
         for table in reversed(Base.metadata.sorted_tables):
             c.execute(table.delete())
-    for limiter in (limits.failed_logins, limits.chat_minute, limits.chat_day):
+    for limiter in (limits.failed_logins, limits.reset_emails, limits.all_reset_emails, limits.chat_minute, limits.chat_day):
         limiter.hits.clear()
     book_service._searches.clear()
     book_service._tried.clear()

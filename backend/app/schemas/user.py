@@ -17,6 +17,13 @@ class PasswordChange(BaseModel):
     current_password: str
     new_password: str
 
+class ForgotPassword(BaseModel):
+    email: EmailStr
+
+class ResetPassword(BaseModel):
+    token: str = Field(..., max_length=2000)
+    new_password: str
+
 class AccountDelete(BaseModel):
     password: str
 

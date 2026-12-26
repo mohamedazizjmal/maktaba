@@ -46,7 +46,8 @@ export default function LoginPage() {
         <button className="btn btn-primary btn-lg" style={{ width: '100%', marginTop: 6 }} disabled={loading}>{loading ? 'Signing in…' : 'Sign in'}</button>
         <SlowNote busy={loading} />
       </form>
-      <p className="muted" style={{ marginTop: 24 }}>New here? <Link href="/register" className="text-link">Create an account</Link></p>
+      <p style={{ marginTop: 24 }}><Link href="/forgot" className="text-link">Forgot your password?</Link></p>
+      <p className="muted" style={{ marginTop: 10 }}>New here? <Link href="/register" className="text-link">Create an account</Link></p>
     </AuthFrame>
   )
 }

@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import toast from 'react-hot-toast'
-import { Trash2 } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
 import api from '@/lib/api'
 import { errorText, putOnShelf, Review, ShelfEntry, SHELVES, ShelfType } from '@/lib/books'
 import { ReviewForm, ReviewText } from '@/components/Reviews'
@@ -21,6 +21,8 @@ export default function LibraryPage() {
   const [shelves, setShelves] = useState<ShelfEntry[] | null>(null)
   const [reviews, setReviews] = useState<Review[]>([])
   const [reviewing, setReviewing] = useState<ShelfEntry | null>(null)
+
+  const [editing, setEditing] = useState<string | null>(null)
 
   const loadReviews = () => { api.get('/reviews/me').then(r => setReviews(r.data)).catch(() => {}) }
   useEffect(() => {
@@ -86,13 +88,16 @@ export default function LibraryPage() {
         <div style={{ maxWidth: 780 }}>
           {reviewing && <ReviewForm key={reviewing.id} bookId={reviewing.book_id} title={reviewing.book_title} onDone={() => { setReviewing(null); loadReviews() }} onCancel={() => setReviewing(null)} />}
           {reviews.length === 0 ? (!reviewing && <Empty title="No reviews yet">Finish a book, then choose Review under it on your Read shelf.</Empty>) : (
-            <div className="rows">{reviews.map(r => (
+            <div className="rows">{reviews.map(r => editing === r.id ? (
+              <ReviewForm key={r.id} bookId={r.book_id} title={r.book_title} review={r} onDone={() => { setEditing(null); loadReviews() }} onCancel={() => setEditing(null)} />
+            ) : (
               <article key={r.id}>
                 <div className="row" style={{ alignItems: 'start' }}>
                   <div className="grow">
                     <h3><Link href={`/book/${r.book_id}`}>{r.book_title}</Link></h3>
                     <div className="row" style={{ marginTop: 5 }}><Stars value={r.rating} /><span className="small muted">{new Date(r.created_at).toLocaleDateString()}</span></div>
                   </div>
+                  <button type="button" className="icon-btn" aria-label={`Edit review of ${r.book_title}`} onClick={() => setEditing(r.id)}><Pencil size={18} /></button>
                   <button type="button" className="icon-btn" aria-label={`Delete review of ${r.book_title}`} onClick={() => removeReview(r)}><Trash2 size={18} /></button>
                 </div>
                 <ReviewText review={r} />

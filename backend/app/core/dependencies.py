@@ -25,13 +25,13 @@ def get_current_user(
         if not user_id:
             raise HTTPException(status_code=401, detail="Invalid token")
         user_uuid = uuid.UUID(str(user_id))
-    except JWTError as e:
-        raise HTTPException(status_code=401, detail=f"Token error: {str(e)}")
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Your session has expired. Sign in again.")
     except ValueError:
         raise HTTPException(status_code=401, detail="Invalid user ID")
 
     user = db.query(User).filter(User.id == user_uuid).first()
     if not user:
-        raise HTTPException(status_code=404, detail="User not found")
+        raise HTTPException(status_code=401, detail="This account no longer exists")
 
     return user

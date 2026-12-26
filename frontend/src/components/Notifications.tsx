@@ -1,10 +1,11 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { Bell } from 'lucide-react'
 import api from '@/lib/api'
 import { timeAgo } from '@/lib/books'
 
-interface Notice { id: string; message: string; is_read: boolean; created_at: string }
+interface Notice { id: string; message: string; is_read: boolean; link: string | null; created_at: string }
 
 export default function Notifications() {
   const [count, setCount] = useState(0)
@@ -13,7 +14,10 @@ export default function Notifications() {
   const box = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    api.get('/notifications/unread-count').then(r => setCount(r.data.count)).catch(() => {})
+    const check = () => { if (!document.hidden) api.get('/notifications/unread-count').then(r => setCount(r.data.count)).catch(() => {}) }
+    check()
+    const timer = setInterval(check, 60_000)
+    return () => clearInterval(timer)
   }, [])
 
   useEffect(() => {
@@ -47,7 +51,7 @@ export default function Notifications() {
             : items.length === 0 ? <p className="small muted" style={{ padding: '16px 0' }}>Nothing yet. You will hear about new followers and club members here.</p>
             : <div className="rows">{items.map(n => (
                 <div key={n.id} style={{ padding: '12px 0' }}>
-                  <p className="small" style={{ fontWeight: n.is_read ? 400 : 600 }}>{n.message}</p>
+                  <p className="small" style={{ fontWeight: n.is_read ? 400 : 600 }}>{n.link ? <Link href={n.link} onClick={() => setOpen(false)}>{n.message}</Link> : n.message}</p>
                   <p className="small muted">{timeAgo(n.created_at)}</p>
                 </div>
               ))}</div>}

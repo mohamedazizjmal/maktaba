@@ -1,153 +1,48 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from typing import List
 from app.db.database import get_db
 from app.schemas.book import BookResponse, OpenLibraryBook
-from app.models.book import Book
-from app.services.book_service import (
-    search_open_library,
-    save_book_to_db,
-    get_books_from_db,
-    get_book_by_id,
-    get_book_details
-)
-import httpx
+from app.services import book_service
 
 router = APIRouter(prefix="/books", tags=["Books"])
 
 
 @router.get("/search", response_model=List[OpenLibraryBook])
 async def search_books(
-    q: str = Query(..., min_length=1),
+    q: str = Query(..., min_length=1, max_length=200),
     limit: int = Query(10, ge=1, le=50)
 ):
-    results = await search_open_library(q, limit)
+    results = await book_service.search_open_library(q, limit)
+    if results is None:
+        raise HTTPException(status_code=503, detail="Open Library is not answering. Try again in a moment.")
     if not results:
         raise HTTPException(status_code=404, detail="No books found")
     return results
 
 
 @router.post("/save", response_model=BookResponse)
-async def save_book(
-    ol_id: str = Query(...),
-    db: Session = Depends(get_db)
-):
-    details = await get_book_details(ol_id)
-    if not details:
+async def save_book(ol_id: str = Query(..., max_length=30), db: Session = Depends(get_db)):
+    book = await book_service.save_book(db, ol_id)
+    if not book:
         raise HTTPException(status_code=404, detail="Book not found on Open Library")
-
-    description = details.get("description")
-    if isinstance(description, dict):
-        description = description.get("value")
-
-    # Auteurs
-    authors = []
-    for author_entry in details.get("authors", []):
-        author_key = author_entry.get("author", {}).get("key", "")
-        if author_key:
-            try:
-                async with httpx.AsyncClient() as client:
-                    res = await client.get(
-                        f"https://openlibrary.org{author_key}.json",
-                        timeout=5.0
-                    )
-                    author_data = res.json()
-                    authors.append(author_data.get("name", ""))
-            except:
-                pass
-
-    # Couverture
-    covers = details.get("covers", [])
-    cover_url = f"https://covers.openlibrary.org/b/id/{covers[0]}-L.jpg" if covers else None
-
-    book_data = OpenLibraryBook(
-        open_library_id=ol_id,
-        title=details.get("title", "Unknown"),
-        authors=authors,
-        description=description,
-        cover_url=cover_url,
-    )
-
-    book = save_book_to_db(db, book_data)
-
-    # Met à jour si données manquantes
-    updated = False
-    if not book.authors and authors:
-        book.authors = authors
-        updated = True
-    if not book.cover_url and cover_url:
-        book.cover_url = cover_url
-        updated = True
-    if not book.description and description:
-        book.description = description
-        updated = True
-    if updated:
-        db.commit()
-        db.refresh(book)
-
     return book
-
-
-@router.post("/refresh-all")
-async def refresh_all_books(db: Session = Depends(get_db)):
-    """Met à jour tous les livres avec les données complètes d'Open Library."""
-    books = db.query(Book).filter(Book.open_library_id != None).all()
-    updated = 0
-
-    for book in books:
-        try:
-            details = await get_book_details(book.open_library_id)
-            if not details:
-                continue
-
-            description = details.get("description")
-            if isinstance(description, dict):
-                description = description.get("value")
-            if description and not book.description:
-                book.description = description
-
-            covers = details.get("covers", [])
-            if covers and not book.cover_url:
-                book.cover_url = f"https://covers.openlibrary.org/b/id/{covers[0]}-L.jpg"
-
-            if not book.authors:
-                authors = []
-                for author_entry in details.get("authors", []):
-                    author_key = author_entry.get("author", {}).get("key", "")
-                    if author_key:
-                        try:
-                            async with httpx.AsyncClient() as client:
-                                res = await client.get(
-                                    f"https://openlibrary.org{author_key}.json",
-                                    timeout=5.0
-                                )
-                                author_data = res.json()
-                                authors.append(author_data.get("name", ""))
-                        except:
-                            pass
-                if authors:
-                    book.authors = authors
-
-            db.commit()
-            updated += 1
-        except:
-            continue
-
-    return {"message": f"Updated {updated} books"}
 
 
 @router.get("/", response_model=List[BookResponse])
 def get_books(
-    skip: int = 0,
-    limit: int = 20,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
     db: Session = Depends(get_db)
 ):
-    return get_books_from_db(db, skip, limit)
+    return book_service.get_books_from_db(db, skip, limit)
 
 
 @router.get("/{book_id}", response_model=BookResponse)
-def get_book(book_id: str, db: Session = Depends(get_db)):
-    book = get_book_by_id(db, book_id)
+def get_book(book_id: str, tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    book = book_service.get_book_by_id(db, book_id)
     if not book:
         raise HTTPException(status_code=404, detail="Book not found")
+    if book.open_library_id and not book_service.is_complete(book):
+        tasks.add_task(book_service.complete_book, book.open_library_id)
     return book

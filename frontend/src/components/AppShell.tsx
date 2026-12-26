@@ -4,6 +4,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { House, LibraryBig, LogOut, Menu, MessageCircleQuestion, Search, Target, UserRound, UsersRound, Speech } from 'lucide-react'
+import toast from 'react-hot-toast'
 import api from '@/lib/api'
 import { useAuthStore } from '@/store/authStore'
 import Notifications from './Notifications'
@@ -21,7 +22,7 @@ const LINKS = [
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
-  const logout = useAuthStore(s => s.logout)
+  const { logout, setUser } = useAuthStore()
   const [signedIn, setSignedIn] = useState<boolean | null>(null)
   const [query, setQuery] = useState('')
   const [menuFor, setMenuFor] = useState<string | null>(null)
@@ -35,11 +36,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     setSignedIn(has)
     if (!has && !isPublic) { router.replace('/login'); return }
     if (has) {
-      api.get('/auth/me').catch(e => {
-        if (e.response?.status === 401) { logout(); router.replace('/login') }
-      })
+      const slow = setTimeout(() => toast.loading('The server is waking up. This can take up to a minute.', { id: 'waking' }), 4000)
+      // An expired session is handled in lib/api
+      api.get('/auth/me').then(r => setUser(r.data)).catch(() => {}).finally(() => { clearTimeout(slow); toast.dismiss('waking') })
     }
-  }, [isPublic, logout, router])
+  }, [isPublic, router, setUser])
+
+  useEffect(() => {
+    const page = LINKS.find(l => l.href === pathname)?.label ?? (pathname === '/search' ? 'Search' : null)
+    if (page) document.title = `${page} | Maktaba`
+  }, [pathname])
 
   const signOut = () => { logout(); router.push('/') }
   const search = (e: React.FormEvent) => {

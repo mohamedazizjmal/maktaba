@@ -69,43 +69,25 @@ def get_content_based_recommendations(
         Shelf.user_id == user_id
     ).all()
 
+    owned = {s.book_id for s in user_shelves}
     if not user_shelves:
-        return get_popular_books(db, limit)
+        return get_popular_books(db, limit, owned)
 
     user_book_ids = set(str(s.book_id) for s in user_shelves)
 
-    # Récupère les livres lus/en cours (priorité aux livres lus)
-    import uuid
-    priority_types = [ShelfType.read, ShelfType.reading]
-    user_books = []
-    for shelf in user_shelves:
-        if shelf.shelf_type in priority_types:
-            try:
-                book = db.query(Book).filter(Book.id == shelf.book_id).first()
-                if book:
-                    user_books.append(book)
-            except:
-                continue
-
-    # Si pas de livres lus, prend tous les shelves
-    if not user_books:
-        for shelf in user_shelves:
-            try:
-                book = db.query(Book).filter(Book.id == shelf.book_id).first()
-                if book:
-                    user_books.append(book)
-            except:
-                continue
+    # Les livres lus/en cours d'abord, sinon toute la bibliothèque
+    started = [s.book_id for s in user_shelves if s.shelf_type in (ShelfType.read, ShelfType.reading)]
+    user_books = db.query(Book).filter(Book.id.in_(started or owned)).all()
 
     if not user_books:
-        return get_popular_books(db, limit)
+        return get_popular_books(db, limit, owned)
 
     # Récupère tous les livres disponibles (pas déjà dans la library)
     all_books = db.query(Book).all()
     candidate_books = [b for b in all_books if str(b.id) not in user_book_ids]
 
     if not candidate_books:
-        return get_popular_books(db, limit)
+        return get_popular_books(db, limit, owned)
 
     try:
         # Crée le profil utilisateur — moyenne des embeddings
@@ -163,7 +145,7 @@ def get_content_based_recommendations(
                 "reason": _get_reason(book, user_books)
             })
 
-        return result if result else get_popular_books(db, limit)
+        return result if result else get_popular_books(db, limit, owned)
 
     except Exception as e:
         print(f"Embedding recommendation error: {e}")
@@ -207,6 +189,8 @@ def get_content_based_fallback(
     limit: int
 ) -> List[dict]:
     """Fallback sans embeddings — matching auteurs/genres."""
+    import uuid
+    owned = {uuid.UUID(i) for i in user_book_ids}
     favorite_authors = set()
     favorite_genres = set()
     for book in user_books:
@@ -246,7 +230,7 @@ def get_content_based_fallback(
             "reason": _get_reason(book, user_books)
         })
 
-    return result if result else get_popular_books(db, limit)
+    return result if result else get_popular_books(db, limit, owned)
 
 
 def get_collaborative_recommendations(
@@ -257,110 +241,85 @@ def get_collaborative_recommendations(
     """
     Filtrage collaboratif amélioré avec similarité de Jaccard pondérée.
     """
-    my_shelves = db.query(Shelf).filter(Shelf.user_id == user_id).all()
-    my_book_ids = set(str(s.book_id) for s in my_shelves)
+    from collections import defaultdict
+    from sqlalchemy.orm import aliased
 
-    # Mes reviews pour pondération
-    my_reviews = db.query(Review).filter(Review.user_id == user_id).all()
-    my_ratings = {str(r.book_id): r.rating for r in my_reviews}
-
-    if not my_book_ids:
+    my_books = {s.book_id for s in db.query(Shelf.book_id).filter(Shelf.user_id == user_id)}
+    if not my_books:
         return get_popular_books(db, limit)
 
-    from app.models.user import User
-    other_users = db.query(User).filter(User.id != user_id).all()
+    # Everyone who shares at least one book, with everything on their shelves
+    mine = aliased(Shelf)
+    sharing = db.query(Shelf.user_id).join(mine, mine.book_id == Shelf.book_id).filter(
+        mine.user_id == user_id, Shelf.user_id != user_id
+    ).distinct()
+    library = defaultdict(set)
+    for owner, book_id in db.query(Shelf.user_id, Shelf.book_id).filter(Shelf.user_id.in_(sharing)):
+        library[owner].add(book_id)
+    if not library:
+        return get_popular_books(db, limit, my_books)
 
-    user_similarity = []
-    for other_user in other_users:
-        other_shelves = db.query(Shelf).filter(
-            Shelf.user_id == other_user.id
-        ).all()
-        other_book_ids = set(str(s.book_id) for s in other_shelves)
+    ratings = defaultdict(dict)
+    for owner, book_id, rating in db.query(Review.user_id, Review.book_id, Review.rating).filter(
+        Review.book_id.in_(my_books)
+    ):
+        ratings[str(owner)][book_id] = rating
+    my_ratings = ratings.get(str(user_id), {})
 
-        if not other_book_ids:
-            continue
+    similar = []
+    for owner, books in library.items():
+        score = len(my_books & books) / len(my_books | books)
+        theirs = ratings.get(str(owner), {})
+        agreement = [1 - abs(my_ratings[b] - theirs[b]) / 4 for b in my_ratings.keys() & theirs.keys()]
+        if agreement:
+            score = score * 0.7 + sum(agreement) / len(agreement) * 0.3
+        similar.append((score, books))
+    similar.sort(key=lambda x: x[0], reverse=True)
 
-        # Jaccard similarity
-        intersection = len(my_book_ids & other_book_ids)
-        union = len(my_book_ids | other_book_ids)
-        jaccard = intersection / union if union > 0 else 0
+    scores = defaultdict(float)
+    for score, books in similar[:5]:
+        for book_id in books - my_books:
+            scores[book_id] += score
+    if not scores:
+        return get_popular_books(db, limit, my_books)
 
-        if jaccard > 0:
-            # Pondère par les reviews communes
-            common_books = my_book_ids & other_book_ids
-            rating_agreement = 0
-            if common_books:
-                other_reviews = db.query(Review).filter(
-                    Review.user_id == other_user.id,
-                    Review.book_id.in_([
-                        __import__('uuid').UUID(bid) for bid in common_books
-                    ])
-                ).all()
-                other_ratings = {str(r.book_id): r.rating for r in other_reviews}
-
-                agreements = []
-                for bid in common_books:
-                    if bid in my_ratings and bid in other_ratings:
-                        diff = abs(my_ratings[bid] - other_ratings[bid])
-                        agreements.append(1 - diff / 4)
-
-                if agreements:
-                    rating_agreement = sum(agreements) / len(agreements)
-                    jaccard = jaccard * 0.7 + rating_agreement * 0.3
-
-            user_similarity.append((other_user, jaccard, other_book_ids))
-
-    if not user_similarity:
-        return get_popular_books(db, limit)
-
-    user_similarity.sort(key=lambda x: x[1], reverse=True)
-
-    # Score chaque livre recommandé par les utilisateurs similaires
-    book_scores = {}
-    for similar_user, sim_score, other_books in user_similarity[:5]:
-        new_books = other_books - my_book_ids
-        for book_id in new_books:
-            if book_id not in book_scores:
-                book_scores[book_id] = 0
-            book_scores[book_id] += sim_score
-
-    if not book_scores:
-        return get_popular_books(db, limit)
-
-    # Trie par score
-    sorted_books = sorted(book_scores.items(), key=lambda x: x[1], reverse=True)
-
-    result = []
-    import uuid as uuid_lib
-    for book_id, score in sorted_books[:limit]:
-        try:
-            book = db.query(Book).filter(
-                Book.id == uuid_lib.UUID(book_id)
-            ).first()
-            if book:
-                result.append({
-                    "id": str(book.id),
-                    "title": book.title,
-                    "authors": book.authors or [],
-                    "cover_url": book.cover_url,
-                    "average_rating": book.average_rating,
-                    "similarity_score": round(score, 4),
-                    "reason": "Readers like you enjoyed this"
-                })
-        except:
-            continue
-
-    return result if result else get_popular_books(db, limit)
+    best = sorted(scores, key=scores.get, reverse=True)[:limit]
+    found = {b.id: b for b in db.query(Book).filter(Book.id.in_(best))}
+    return [{
+        "id": str(b.id),
+        "title": b.title,
+        "authors": b.authors or [],
+        "cover_url": b.cover_url,
+        "average_rating": b.average_rating,
+        "similarity_score": round(scores[b.id], 4),
+        "reason": "Readers like you enjoyed this"
+    } for b in (found[i] for i in best if i in found)]
 
 
-def get_popular_books(db: Session, limit: int = 8) -> List[dict]:
+def get_similar_by_details(target: Book, books: List[Book], limit: int = 6) -> List[dict]:
+    """Similar books without embeddings: same author first, then shared genres."""
+    authors = {a.lower() for a in target.authors or []}
+    genres = {g.lower() for g in target.genres or []}
+    scored = []
+    for b in books:
+        score = 3 * len(authors & {a.lower() for a in b.authors or []}) + len(genres & {g.lower() for g in b.genres or []})
+        if score:
+            scored.append((score + (b.average_rating or 0) * 0.1, b))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    return [{
+        "id": str(b.id), "title": b.title, "authors": b.authors or [], "cover_url": b.cover_url,
+        "average_rating": b.average_rating, "similarity_score": round(score, 2), "reason": _get_reason(b, [target]),
+    } for score, b in scored[:limit]]
+
+
+def get_popular_books(db: Session, limit: int = 8, exclude=()) -> List[dict]:
     """Retourne les livres les mieux notés — fallback."""
     books = db.query(Book).filter(
-        Book.ratings_count > 0
-    ).order_by(Book.average_rating.desc()).limit(limit).all()
+        Book.ratings_count > 0, Book.id.notin_(exclude)
+    ).order_by(Book.average_rating.desc(), Book.ratings_count.desc()).limit(limit).all()
 
     if not books:
-        books = db.query(Book).limit(limit).all()
+        books = db.query(Book).filter(Book.id.notin_(exclude)).order_by(Book.created_at.desc()).limit(limit).all()
 
     return [
         {

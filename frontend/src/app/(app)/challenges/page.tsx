@@ -1,8 +1,9 @@
 'use client'
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import toast from 'react-hot-toast'
 import api from '@/lib/api'
-import { errorText, Reader } from '@/lib/books'
+import { errorText, Reader, readerPath } from '@/lib/books'
 import Spines from '@/components/Spines'
 import { Avatar, Bar, Empty } from '@/components/ui'
 
@@ -73,7 +74,7 @@ export default function GoalsPage() {
               <span style={{ width: 28, fontFamily: 'var(--display)', fontWeight: 600, color: e.rank === 1 ? 'var(--gold)' : 'var(--muted)' }}>{e.rank}</span>
               <Avatar name={e.user.username} />
               <div className="grow">
-                <div className="row" style={{ justifyContent: 'space-between', marginBottom: 7 }}><b>{e.user.full_name || e.user.username}</b><span className="small muted">{e.books_read} of {e.goal}</span></div>
+                <div className="row" style={{ justifyContent: 'space-between', marginBottom: 7 }}><Link href={readerPath(e.user.username)}><b>{e.user.full_name || e.user.username}</b></Link><span className="small muted">{e.books_read} of {e.goal}</span></div>
                 <Bar percent={e.progress} label={`${e.user.username}'s progress`} />
               </div>
             </li>

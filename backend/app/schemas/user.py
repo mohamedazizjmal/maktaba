@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from typing import Optional
 from uuid import UUID
 from datetime import datetime
@@ -8,6 +8,17 @@ class UserCreate(BaseModel):
     username: str
     password: str
     full_name: Optional[str] = None
+
+class UserUpdate(BaseModel):
+    full_name: Optional[str] = Field(None, max_length=80)
+    bio: Optional[str] = Field(None, max_length=500)
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str
+
+class AccountDelete(BaseModel):
+    password: str
 
 class UserLogin(BaseModel):
     email: EmailStr

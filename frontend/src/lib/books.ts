@@ -79,6 +79,8 @@ export function errorText(e: unknown, fallback: string): string {
   return fallback
 }
 
+export const readerPath = (username?: string | null) => `/reader/${encodeURIComponent(username ?? '')}`
+
 export const authorsText = (a?: string[] | null) => a?.filter(Boolean).join(', ') || 'Unknown author'
 
 export async function searchBooks(q: string, limit = 10): Promise<SearchBook[]> {
@@ -100,12 +102,22 @@ export async function putOnShelf(bookId: string, type: ShelfType, keep?: ShelfEn
   const res = await api.post('/shelves/', {
     book_id: bookId,
     shelf_type: type,
-    progress_pages: keep?.progress_pages ?? 0,
-    notes: keep?.notes ?? null,
+    // Left out, the server keeps the page and notes it has
+    progress_pages: keep?.progress_pages,
+    notes: keep?.notes,
   })
   toast.success(`Moved to ${shelfLabel(type)}`)
   return res.data
 }
+
+/** Open Library descriptions carry Markdown leftovers: source links, footnotes and a list of editions. */
+export const cleanDescription = (text: string) => text
+  .split(/\n\s*-{3,}|\n\s*_{3,}/)[0]
+  .replace(/^\s*\[[^\]]+\]:.*$/gm, '')
+  .replace(/\(?\[source\](\[\d+\]|\([^)]*\))\)?/gi, '')
+  .replace(/\[([^\]]+)\](\[\d+\]|\(https?:[^)]*\))/g, '$1')
+  .replace(/\*\*/g, '')
+  .trim()
 
 export function timeAgo(date: string) {
   const mins = Math.max(0, Math.floor((Date.now() - new Date(date).getTime()) / 60000))

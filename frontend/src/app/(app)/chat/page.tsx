@@ -8,8 +8,19 @@ import { Book } from '@/lib/books'
 
 interface Message { role: 'user' | 'assistant'; content: string; failed?: boolean }
 
-/** The model answers in light Markdown; show its bold text as bold. */
-const withBold = (text: string) => text.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))
+/** The model answers in light Markdown: show its bullets, headings, bold and italics. */
+function formatAnswer(text: string) {
+  return text
+    .replace(/^([ \t]*)[*-][ \t]+/gm, '$1• ')
+    .replace(/^#{1,6}[ \t]+(.+)$/gm, (_, title: string) => `**${title.replace(/\*\*/g, '')}**`)
+    .split(/(\*\*.+?\*\*|\*[^*\n]+\*)/g)
+    .map((part, i) => {
+      if (i % 2 === 0) return part
+      if (!part.startsWith('**')) return <em key={i}>{part.slice(1, -1)}</em>
+      // Book titles are often italic inside bold
+      return <strong key={i}>{part.slice(2, -2).replace(/\*/g, '')}</strong>
+    })
+}
 
 function Chat({ bookId }: { bookId: string | null }) {
   const [messages, setMessages] = useState<Message[]>([])
@@ -62,7 +73,7 @@ function Chat({ bookId }: { bookId: string | null }) {
             <div className="chips" style={{ marginTop: 24 }}>{ideas.map(s => <button key={s} type="button" className="chip" onClick={() => send(s)}>{s}</button>)}</div>
           </div>
         )}
-        {messages.map((m, i) => <div key={i} className={m.role === 'user' ? 'msg-user' : 'msg-ai'}>{m.role === 'user' ? m.content : withBold(m.content)}</div>)}
+        {messages.map((m, i) => <div key={i} dir="auto" className={m.role === 'user' ? 'msg-user' : 'msg-ai'}>{m.role === 'user' ? m.content : formatAnswer(m.content)}</div>)}
         {loading && <div className="dots" role="status" aria-label="Thinking"><i /><i /><i /></div>}
         <div ref={end} />
       </div>

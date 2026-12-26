@@ -5,7 +5,8 @@ import "./globals.css";
 
 // Alexandria draws Latin and Arabic as one family, so "Maktaba" and "مكتبة" match.
 const display = Alexandria({ subsets: ["latin", "arabic"], variable: "--font-display" });
-const body = Figtree({ subsets: ["latin", "latin-ext"], variable: "--font-body" });
+// No system fallback here, so Arabic text falls through to Alexandria.
+const body = Figtree({ subsets: ["latin", "latin-ext"], variable: "--font-body", adjustFontFallback: false });
 
 export const metadata: Metadata = {
   title: "Maktaba: your reading life, on one shelf",

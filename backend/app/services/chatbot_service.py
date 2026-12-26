@@ -104,7 +104,7 @@ Always respond in the same language the user writes in."""
 
     try:
         response = client.chat.completions.create(
-            model="qwen/qwen3.6-27b",
+            model=settings.GROQ_MODEL,
             messages=messages,
             max_tokens=1500,
             temperature=0.7,
@@ -153,7 +153,7 @@ Always respond in the same language the user writes in."""
 
     try:
         response = client.chat.completions.create(
-            model="qwen/qwen3.6-27b",
+            model=settings.GROQ_MODEL,
             messages=messages,
             max_tokens=1500,
             temperature=0.7,

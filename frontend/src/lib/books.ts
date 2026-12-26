@@ -1,0 +1,125 @@
+import toast from 'react-hot-toast'
+import api from './api'
+
+export type ShelfType = 'want_to_read' | 'reading' | 'read'
+
+export const SHELVES: { type: ShelfType; label: string }[] = [
+  { type: 'want_to_read', label: 'Want to read' },
+  { type: 'reading', label: 'Reading' },
+  { type: 'read', label: 'Read' },
+]
+export const shelfLabel = (t: ShelfType) => SHELVES.find(s => s.type === t)!.label
+
+export interface ShelfEntry {
+  id: string
+  book_id: string
+  shelf_type: ShelfType
+  progress_pages: number
+  notes: string | null
+  created_at: string
+  book_title: string | null
+  book_cover: string | null
+  book_authors: string[] | null
+}
+
+export interface SearchBook {
+  open_library_id: string
+  title: string
+  authors: string[]
+  cover_url: string | null
+  publish_year: number | null
+}
+
+export interface Book {
+  id: string
+  title: string
+  authors: string[] | null
+  description: string | null
+  cover_url: string | null
+  genres: string[] | null
+  publish_year: number | null
+  page_count: number | null
+  language: string | null
+  average_rating: number
+  ratings_count: number
+}
+
+export interface Recommendation {
+  id: string
+  title: string
+  authors: string[]
+  cover_url: string | null
+  average_rating: number
+  reason: string
+}
+
+export interface Review {
+  id: string
+  book_id: string
+  rating: number
+  content: string | null
+  contains_spoiler: boolean
+  created_at: string
+  username: string | null
+  book_title: string | null
+}
+
+export interface Reader {
+  id: string
+  username: string
+  full_name: string | null
+  is_following?: boolean
+}
+
+/** The API sends a string for its own errors and a list for validation errors. */
+export function errorText(e: unknown, fallback: string): string {
+  const detail = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail) && typeof detail[0]?.msg === 'string') return detail[0].msg
+  return fallback
+}
+
+export const authorsText = (a?: string[] | null) => a?.filter(Boolean).join(', ') || 'Unknown author'
+
+export async function searchBooks(q: string, limit = 10): Promise<SearchBook[]> {
+  try {
+    return (await api.get('/books/search', { params: { q, limit } })).data
+  } catch (e) {
+    // The API answers 404 when nothing matches
+    if ((e as { response?: { status?: number } }).response?.status === 404) return []
+    throw e
+  }
+}
+
+/** Search results live on Open Library until saved; saving returns our own id. */
+export async function saveBook(openLibraryId: string): Promise<string> {
+  return (await api.post('/books/save', null, { params: { ol_id: openLibraryId } })).data.id
+}
+
+export async function putOnShelf(bookId: string, type: ShelfType, keep?: ShelfEntry | null): Promise<ShelfEntry> {
+  const res = await api.post('/shelves/', {
+    book_id: bookId,
+    shelf_type: type,
+    progress_pages: keep?.progress_pages ?? 0,
+    notes: keep?.notes ?? null,
+  })
+  toast.success(`Moved to ${shelfLabel(type)}`)
+  return res.data
+}
+
+export function timeAgo(date: string) {
+  const mins = Math.max(0, Math.floor((Date.now() - new Date(date).getTime()) / 60000))
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins} min ago`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours} h ago`
+  const days = Math.floor(hours / 24)
+  return days < 30 ? `${days} d ago` : new Date(date).toLocaleDateString()
+}
+
+export function hash(s: string) {
+  let h = 0
+  for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return h
+}
+export const CLOTHS = ['#4F46E5', '#7C3AED', '#9333EA', '#BE2C7A', '#3B5FC9']

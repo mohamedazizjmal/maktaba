@@ -37,5 +37,7 @@ class Limiter:
 
 
 failed_logins = Limiter(10, 15 * 60, "Too many attempts. Wait 15 minutes, then try again.")
+reset_emails = Limiter(3, 60 * 60, "")
+all_reset_emails = Limiter(200, 24 * 60 * 60, "Too many reset emails were sent today. Try again tomorrow.")
 chat_minute = Limiter(8, 60, "You're asking quickly. Wait a minute, then try again.")
 chat_day = Limiter(40, 24 * 60 * 60, "You've reached today's limit of 40 questions. Come back tomorrow.")

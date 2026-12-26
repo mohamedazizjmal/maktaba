@@ -1,11 +1,15 @@
 import re
+import uuid
 
-from fastapi import HTTPException
+from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
-from app.core.limits import failed_logins
-from app.core.security import hash_password, verify_password, create_access_token
+from app.core.config import settings
+from app.core.limits import all_reset_emails, failed_logins, reset_emails
+from app.core.security import (
+    RESET_MINUTES, check_reset_token, create_reset_token, create_session, hash_password, reset_token_owner, verify_password,
+)
 from app.models.activity import Activity
 from app.models.challenge import Challenge
 from app.models.club import Club, ClubMember, ClubMessage
@@ -15,6 +19,7 @@ from app.models.review import Review
 from app.models.shelf import Shelf
 from app.models.user import User
 from app.schemas.user import UserCreate
+from app.services.email_service import email_ready, send_email
 
 MIN_PASSWORD = 8
 
@@ -62,7 +67,7 @@ def login_user(db: Session, email: str, password: str):
         failed_logins.add(email)
         raise HTTPException(status_code=401, detail="Invalid email or password")
     failed_logins.clear(email)
-    token = create_access_token({"sub": str(user.id)})
+    token = create_session(user)
     return {"access_token": token, "token_type": "bearer", "user": user}
 
 
@@ -80,6 +85,47 @@ def change_password(db: Session, user: User, current: str, new: str):
     check_new_password(new)
     user.hashed_password = hash_password(new)
     db.commit()
+
+
+def request_reset(db: Session, email: str, tasks: BackgroundTasks):
+    """Email a reset link. Callers get the same answer whether or not the account exists."""
+    if not email_ready():
+        raise HTTPException(status_code=503, detail="Password reset emails are not set up yet")
+    email = email.strip().lower()
+    all_reset_emails.check("all")
+    try:
+        reset_emails.check(email)
+    except HTTPException:
+        return
+    reset_emails.add(email)
+
+    user = db.query(User).filter(func.lower(User.email) == email).first()
+    if not user:
+        return
+    all_reset_emails.add("all")
+    # After the #, the token stays in the browser and out of server logs
+    link = f"{settings.FRONTEND_URL.rstrip('/')}/reset#{create_reset_token(user)}"
+    tasks.add_task(
+        send_email, user.email, "Reset your Maktaba password",
+        f"Hello {user.username},\n\n"
+        f"Open this link to choose a new password. It works once, for {RESET_MINUTES} minutes:\n\n{link}\n\n"
+        "If you didn't ask for this, ignore this email. Your password stays the same.\n\nMaktaba",
+    )
+
+
+def reset_password(db: Session, token: str, new: str) -> User:
+    try:
+        user = db.query(User).filter(User.id == uuid.UUID(str(reset_token_owner(token)))).first()
+    except ValueError:
+        user = None
+    if not user or not check_reset_token(token, user):
+        raise HTTPException(status_code=400, detail="This link has expired or was already used. Ask for a new one.")
+    check_new_password(new)
+    user.hashed_password = hash_password(new)
+    db.commit()
+    db.refresh(user)
+    failed_logins.clear(user.email.lower())
+    return user
 
 
 def delete_account(db: Session, user: User, password: str):

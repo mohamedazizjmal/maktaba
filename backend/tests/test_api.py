@@ -1,14 +1,18 @@
+import base64
+import json
+import re
 from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
 from groq import RateLimitError
 
+from app.core import security
 from app.models.book import Book
 from app.models.club import ClubMessage
 from app.models.shelf import Shelf
 from app.models.user import User
-from app.services import book_service, chatbot_service
+from app.services import auth_service, book_service, chatbot_service, email_service
 
 
 # ---------- Accounts ----------
@@ -77,6 +81,83 @@ def test_delete_account_removes_everything(join, book, db):
     assert omar.get(f"/clubs/{shared}").json()["is_owner"]
     assert omar.get(f"/clubs/{alone}").status_code == 404
     assert omar.get("/social/followers").json() == []
+
+
+@pytest.fixture
+def mailbox(monkeypatch):
+    sent = []
+    monkeypatch.setattr(auth_service, "email_ready", lambda: True)
+    monkeypatch.setattr(auth_service, "send_email", lambda to, subject, text: sent.append((to, text)))
+    return sent
+
+
+def token_in(mail):
+    return re.search(r"/reset#(\S+)", mail[1]).group(1)
+
+
+def test_forgot_password(join, api, mailbox):
+    sara = join("sara")
+    known = api.post("/api/auth/forgot", json={"email": "Sara@example.com"})
+    unknown = api.post("/api/auth/forgot", json={"email": "nobody@example.com"})
+    assert (known.status_code, known.json()) == (unknown.status_code, unknown.json())
+    assert [m[0] for m in mailbox] == ["sara@example.com"]
+
+    token = token_in(mailbox[0])
+    # The link is not a session
+    assert api.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+    assert api.post("/api/auth/reset", json={"token": token, "new_password": "short"}).status_code == 400
+    r = api.post("/api/auth/reset", json={"token": token, "new_password": "password2"})
+    assert r.status_code == 200
+    assert api.get("/api/auth/me", headers={"Authorization": f"Bearer {r.json()['access_token']}"}).status_code == 200
+    # Used once, and older sessions are closed
+    assert api.post("/api/auth/reset", json={"token": token, "new_password": "password3"}).status_code == 400
+    assert sara.get("/auth/me").status_code == 401
+    assert api.post("/api/auth/login", json={"email": "sara@example.com", "password": "password2"}).status_code == 200
+
+
+def test_reset_refuses_bad_links(join, api, mailbox, monkeypatch):
+    sara, omar = join("sara"), join("omar")
+    session = sara.http.headers["Authorization"].split()[1]
+    for bad in ("", "nonsense", session):
+        assert api.post("/api/auth/reset", json={"token": bad, "new_password": "password2"}).status_code == 400
+    # A valid link with someone else's id put in it
+    api.post("/api/auth/forgot", json={"email": "sara@example.com"})
+    head, body, sign = token_in(mailbox[0]).split(".")
+    claims = json.loads(base64.urlsafe_b64decode(body + "=="))
+    swapped = base64.urlsafe_b64encode(json.dumps({**claims, "sub": omar.id}).encode()).decode().rstrip("=")
+    assert api.post("/api/auth/reset", json={"token": f"{head}.{swapped}.{sign}", "new_password": "password2"}).status_code == 400
+    monkeypatch.setattr(security, "RESET_MINUTES", -1)
+    api.post("/api/auth/forgot", json={"email": "omar@example.com"})
+    assert api.post("/api/auth/reset", json={"token": token_in(mailbox[1]), "new_password": "password2"}).status_code == 400
+
+
+def test_reset_emails_are_limited(join, api, mailbox):
+    join("sara")
+    assert {api.post("/api/auth/forgot", json={"email": "sara@example.com"}).status_code for _ in range(5)} == {200}
+    assert len(mailbox) == 3
+
+
+def test_forgot_password_without_email_setup(api):
+    assert api.post("/api/auth/forgot", json={"email": "a@example.com"}).status_code == 503
+
+
+def test_email_request(monkeypatch):
+    seen = {}
+    def post(url, **kw):
+        seen.update(url=url, **kw)
+        return httpx.Response(201, request=httpx.Request("POST", url))
+    monkeypatch.setattr(email_service.httpx, "post", post)
+    monkeypatch.setattr(email_service.settings, "MAIL_FROM", "me@example.com")
+    assert email_service.send_email("sara@example.com", "Hi", "Text")
+    assert seen["json"]["to"] == [{"email": "sara@example.com"}] and seen["json"]["textContent"] == "Text"
+
+
+def test_changing_password_keeps_only_this_session(join, api):
+    sara = join("sara")
+    other = api.post("/api/auth/login", json={"email": "sara@example.com", "password": "password1"}).json()["access_token"]
+    new = sara.post("/auth/password", json={"current_password": "password1", "new_password": "password2"}).json()["access_token"]
+    me = lambda t: api.get("/api/auth/me", headers={"Authorization": f"Bearer {t}"}).status_code
+    assert (me(other), me(new)) == (401, 200)
 
 
 # ---------- Shelves, reviews and goals ----------

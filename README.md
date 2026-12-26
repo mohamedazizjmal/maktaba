@@ -252,6 +252,11 @@ SECRET_KEY=your-secret-key-here
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=10080
 GROQ_API_KEY=gsk_your_groq_key_here
+# For "Forgot password" emails: a free brevo.com key, and a sender address confirmed there
+BREVO_API_KEY=
+MAIL_FROM=
+# Where links in emails point (default: the live site)
+FRONTEND_URL=http://localhost:3000
 ```
 
 Run:

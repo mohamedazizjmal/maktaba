@@ -6,19 +6,20 @@ import api from '@/lib/api'
 import { errorText, Review } from '@/lib/books'
 import { Stars } from './ui'
 
-export function ReviewForm({ bookId, title, onDone, onCancel }: { bookId: string; title?: string | null; onDone: () => void; onCancel: () => void }) {
-  const [form, setForm] = useState({ rating: 5, content: '', contains_spoiler: false })
+export function ReviewForm({ bookId, title, review, onDone, onCancel }: { bookId: string; title?: string | null; review?: Review; onDone: () => void; onCancel: () => void }) {
+  const [form, setForm] = useState({ rating: review?.rating ?? 5, content: review?.content ?? '', contains_spoiler: review?.contains_spoiler ?? false })
   const [saving, setSaving] = useState(false)
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSaving(true)
     try {
-      await api.post('/reviews/', { book_id: bookId, ...form })
-      toast.success('Review posted')
+      if (review) await api.patch(`/reviews/${review.id}`, form)
+      else await api.post('/reviews/', { book_id: bookId, ...form })
+      toast.success(review ? 'Review saved' : 'Review posted')
       onDone()
     } catch (err) {
-      toast.error(errorText(err, 'Your review was not posted. Try again.'))
+      toast.error(errorText(err, 'Your review was not saved. Try again.'))
     } finally {
       setSaving(false)
     }
@@ -30,14 +31,14 @@ export function ReviewForm({ bookId, title, onDone, onCancel }: { bookId: string
       <Stars value={form.rating} onChange={rating => setForm({ ...form, rating })} />
       <label className="field" style={{ marginTop: 14 }}>
         <span>What did you think?</span>
-        <textarea className="input" rows={4} value={form.content} onChange={e => setForm({ ...form, content: e.target.value })} />
+        <textarea className="input" rows={4} maxLength={5000} value={form.content} onChange={e => setForm({ ...form, content: e.target.value })} />
       </label>
       <label className="check" style={{ marginBottom: 20 }}>
         <input type="checkbox" checked={form.contains_spoiler} onChange={e => setForm({ ...form, contains_spoiler: e.target.checked })} />
         This review contains spoilers
       </label>
       <div className="actions">
-        <button className="btn btn-primary" disabled={saving}>{saving ? 'Posting…' : 'Post review'}</button>
+        <button className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : review ? 'Save review' : 'Post review'}</button>
         <button type="button" className="btn" onClick={onCancel}>Cancel</button>
       </div>
     </form>

@@ -71,7 +71,7 @@ def get_similar_books(
     from app.models.book import Book
     import uuid
     from app.services.recommendation_service import (
-        book_to_text, get_embeddings, cosine_similarity_vectors, _get_reason
+        book_to_text, get_embeddings, cosine_similarity_vectors, _get_reason, get_similar_by_details
     )
     import numpy as np
 
@@ -116,6 +116,8 @@ def get_similar_books(
 
         return {"similar": result}
 
-    except Exception as e:
-        print(f"Similar books error: {e}")
+    except ValueError:
         return {"similar": []}
+    except ImportError:
+        # The small production server has no embedding model
+        return {"similar": get_similar_by_details(target_book, all_books)}

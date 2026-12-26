@@ -4,8 +4,9 @@ import Link from 'next/link'
 import { LogOut } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import api from '@/lib/api'
-import { Review, ShelfEntry, SHELVES } from '@/lib/books'
+import { readerPath, Review, ShelfEntry, SHELVES } from '@/lib/books'
 import { useAuthStore } from '@/store/authStore'
+import { AccountSettings, EditProfile } from '@/components/Account'
 import { ReviewText } from '@/components/Reviews'
 import { Avatar, Stars } from '@/components/ui'
 
@@ -17,6 +18,7 @@ export default function ProfilePage() {
   const [shelves, setShelves] = useState<ShelfEntry[]>([])
   const [reviews, setReviews] = useState<Review[]>([])
   const [ready, setReady] = useState(false)
+  const [editing, setEditing] = useState(false)
 
   useEffect(() => {
     Promise.all([api.get('/shelves/'), api.get('/reviews/me')])
@@ -36,9 +38,14 @@ export default function ProfilePage() {
           <h1>{user?.full_name || user?.username}</h1>
           <p className="muted">@{user?.username}</p>
           <p className="small muted">{user?.email}</p>
+          {user?.bio && <p className="prose" style={{ marginTop: 10 }}>{user.bio}</p>}
+          {user && <p className="small" style={{ marginTop: 10 }}><Link href={readerPath(user.username)} className="text-link">See your page as others do</Link></p>}
         </div>
+        {!editing && <button type="button" className="btn" onClick={() => setEditing(true)}>Edit profile</button>}
         <button type="button" className="btn" onClick={() => { logout(); router.push('/') }}><LogOut size={17} />Sign out</button>
       </div>
+
+      {editing && <EditProfile onDone={() => setEditing(false)} />}
 
       {!ready ? <div className="skel" style={{ height: 160 }} /> : (
         <>
@@ -72,6 +79,8 @@ export default function ProfilePage() {
           </section>
         </>
       )}
+
+      <AccountSettings />
     </div>
   )
 }

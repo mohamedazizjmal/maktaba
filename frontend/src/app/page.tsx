@@ -2,11 +2,13 @@ import Image from 'next/image'
 import Link from 'next/link'
 import Bookcase from '@/components/Bookcase'
 import Spines from '@/components/Spines'
+import WakeServer from '@/components/WakeServer'
 import { Avatar, Bar, Cover, Glow, Stars } from '@/components/ui'
 
 export default function Landing() {
   return (
     <main className="land">
+      <WakeServer />
       <nav className="wrap land-nav" aria-label="Main">
         <Link href="/" className="brand" style={{ marginRight: 'auto' }}><Image src="/logo.png" alt="" width={38} height={38} />Maktaba</Link>
         <a href="#features" className="hide-s">Features</a>

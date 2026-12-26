@@ -241,12 +241,13 @@ venv\Scripts\activate
 # macOS/Linux
 source venv/bin/activate
 
-pip install -r requirements-prod.txt
+pip install -r requirements.txt
 ```
 
 Create `.env`:
 ```env
 DATABASE_URL=postgresql://postgres:[PASSWORD]@[HOST]:5432/postgres
+# Make one with: python -c "import secrets; print(secrets.token_urlsafe(48))"
 SECRET_KEY=your-secret-key-here
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=10080
@@ -256,6 +257,14 @@ GROQ_API_KEY=gsk_your_groq_key_here
 Run:
 ```bash
 uvicorn app.main:app --reload --port 3500
+```
+
+Test, on a throwaway database (needs Docker):
+```bash
+docker run --rm -d --name maktaba-tests -p 55432:5432 -e POSTGRES_PASSWORD=test -e POSTGRES_DB=maktaba_test postgres:16
+pip install pytest
+pytest
+docker stop maktaba-tests
 ```
 
 ### 3. Frontend setup

@@ -11,6 +11,14 @@ const body = Figtree({ subsets: ["latin", "latin-ext"], variable: "--font-body" 
 export const metadata: Metadata = {
   title: "Maktaba: your reading life, on one shelf",
   description: "Track what you read, ask an AI about any book, and read along with friends.",
+  metadataBase: new URL("https://maktaba-phi.vercel.app"),
+  openGraph: {
+    title: "Maktaba: your reading life, on one shelf",
+    description: "Track what you read, ask an AI about any book, and read along with friends.",
+    siteName: "Maktaba",
+    images: ["/logo.png"],
+    type: "website",
+  },
   icons: { icon: "/logo.png", apple: "/logo.png" },
 };
 

@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 from uuid import UUID
 from datetime import datetime
@@ -7,13 +7,13 @@ from app.models.shelf import ShelfType
 class ShelfCreate(BaseModel):
     book_id: UUID
     shelf_type: ShelfType
-    progress_pages: Optional[int] = 0
-    notes: Optional[str] = None
+    progress_pages: Optional[int] = Field(None, ge=0, le=100000)
+    notes: Optional[str] = Field(None, max_length=5000)
 
 class ShelfUpdate(BaseModel):
     shelf_type: Optional[ShelfType] = None
-    progress_pages: Optional[int] = None
-    notes: Optional[str] = None
+    progress_pages: Optional[int] = Field(None, ge=0, le=100000)
+    notes: Optional[str] = Field(None, max_length=5000)
 
 class ShelfResponse(BaseModel):
     id: UUID

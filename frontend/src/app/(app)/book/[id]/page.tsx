@@ -3,9 +3,9 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { BookOpen, Calendar, Languages, MessageCircleQuestion } from 'lucide-react'
+import { BookOpen, Calendar, MessageCircleQuestion } from 'lucide-react'
 import api from '@/lib/api'
-import { authorsText, Book, errorText, putOnShelf, Recommendation, Review, ShelfEntry, SHELVES, ShelfType } from '@/lib/books'
+import { authorsText, Book, cleanDescription, errorText, putOnShelf, readerPath, Recommendation, Review, ShelfEntry, SHELVES, ShelfType } from '@/lib/books'
 import { useAuthStore } from '@/store/authStore'
 import ProgressEditor from '@/components/ProgressEditor'
 import { ReviewForm, ReviewText } from '@/components/Reviews'
@@ -27,6 +27,7 @@ function BookView({ bookId }: { bookId: string }) {
   }, [bookId])
 
   useEffect(load, [load])
+  useEffect(() => { if (book) document.title = `${book.title} | Maktaba` }, [book])
   useEffect(() => {
     if (!signedIn) return
     api.get<ShelfEntry[]>('/shelves/').then(r => setShelf(r.data.find(s => s.book_id === bookId) ?? null)).catch(() => {})
@@ -42,7 +43,12 @@ function BookView({ bookId }: { bookId: string }) {
   if (book === undefined) return <div className="page"><div className="skel" style={{ height: 440, borderRadius: 20 }} /></div>
   if (book === null) return <div className="page"><Empty title="This book isn't here" action={<Link href="/search" className="btn btn-primary">Find a book</Link>}>It may have been removed, or the link is wrong.</Empty></div>
 
-  const mine = reviews.some(r => r.username === user?.username)
+  const mine = reviews.find(r => r.username === user?.username)
+  const removeReview = async () => {
+    if (!mine || !confirm('Delete your review?')) return
+    try { await api.delete(`/reviews/${mine.id}`); toast.success('Review deleted'); load() }
+    catch (e) { toast.error(errorText(e, 'The review was not deleted. Try again.')) }
+  }
 
   return (
     <div className="page">
@@ -55,7 +61,6 @@ function BookView({ bookId }: { bookId: string }) {
           <div className="facts">
             {book.publish_year && <span><Calendar size={16} />{book.publish_year}</span>}
             {book.page_count && <span><BookOpen size={16} />{book.page_count} pages</span>}
-            {book.language && <span><Languages size={16} />{book.language.toUpperCase()}</span>}
             {book.average_rating > 0 && <span><Stars value={Math.round(book.average_rating)} />{book.average_rating.toFixed(1)} from {book.ratings_count} {book.ratings_count === 1 ? 'rating' : 'ratings'}</span>}
           </div>
           {!!book.genres?.length && <p className="small" style={{ color: '#C5C5D6', marginBottom: 18 }}>{book.genres.slice(0, 4).join(', ')}</p>}
@@ -72,23 +77,24 @@ function BookView({ bookId }: { bookId: string }) {
         </div>
       </section>
 
-      {book.description && <section className="section"><h2 style={{ marginBottom: 12 }}>About this book</h2><p className="prose">{book.description}</p></section>}
+      {book.description && <section className="section"><h2 style={{ marginBottom: 12 }}>About this book</h2><p className="prose">{cleanDescription(book.description)}</p></section>}
 
       <section className="section" style={{ maxWidth: 780 }}>
         <div className="section-head" style={{ alignItems: 'center' }}>
           <h2>Reviews <span className="muted" style={{ fontWeight: 400 }}>{reviews.length}</span></h2>
           {signedIn && !mine && !writing && <button type="button" className="btn" onClick={() => setWriting(true)}>Write a review</button>}
         </div>
-        {writing && <ReviewForm bookId={bookId} onDone={() => { setWriting(false); load() }} onCancel={() => setWriting(false)} />}
+        {writing && <ReviewForm bookId={bookId} review={mine} onDone={() => { setWriting(false); load() }} onCancel={() => setWriting(false)} />}
         {reviews.length === 0 ? <p className="muted">No one has reviewed this book yet.</p> : (
-          <div className="rows">{reviews.map(r => (
+          <div className="rows">{reviews.filter(r => !(writing && r === mine)).map(r => (
             <article key={r.id}>
               <div className="row">
                 <Avatar name={r.username} />
-                <div className="grow"><b>@{r.username}</b><div><Stars value={r.rating} size={15} /></div></div>
+                <div className="grow"><b>{signedIn ? <Link href={readerPath(r.username)}>@{r.username}</Link> : `@${r.username}`}</b><div><Stars value={r.rating} size={15} /></div></div>
                 <span className="small muted">{new Date(r.created_at).toLocaleDateString()}</span>
               </div>
-              <ReviewText review={r} />
+              <ReviewText key={r.content} review={r} />
+              {r === mine && <div className="actions" style={{ marginTop: 12 }}><button type="button" className="btn btn-sm" onClick={() => setWriting(true)}>Edit</button><button type="button" className="btn btn-sm btn-quiet" onClick={removeReview}>Delete</button></div>}
             </article>
           ))}</div>
         )}

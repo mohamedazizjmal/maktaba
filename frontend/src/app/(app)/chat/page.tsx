@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { SendHorizontal } from 'lucide-react'
 import api from '@/lib/api'
-import { Book } from '@/lib/books'
+import { Book, errorText } from '@/lib/books'
 
 interface Message { role: 'user' | 'assistant'; content: string; failed?: boolean }
 
@@ -45,8 +45,8 @@ function Chat({ bookId }: { bookId: string | null }) {
     try {
       const res = await api.post('/chatbot/', { message, book_id: book?.id ?? null, conversation_history: history, spoiler_safe: spoilerSafe })
       setMessages(m => [...m, { role: 'assistant', content: res.data.response }])
-    } catch {
-      setMessages(m => [...m, { role: 'assistant', content: 'No answer came back. Check your connection, then send your question again.', failed: true }])
+    } catch (e) {
+      setMessages(m => [...m, { role: 'assistant', content: errorText(e, 'No answer came back. Check your connection, then send your question again.'), failed: true }])
     } finally {
       setLoading(false)
     }
@@ -79,7 +79,7 @@ function Chat({ bookId }: { bookId: string | null }) {
       </div>
 
       <form className="composer" onSubmit={e => { e.preventDefault(); send(input) }}>
-        <input className="input" value={input} onChange={e => setInput(e.target.value)} placeholder="Ask about a book, author or theme" aria-label="Your question" />
+        <input className="input" value={input} onChange={e => setInput(e.target.value)} placeholder="Ask about a book, author or theme" aria-label="Your question" maxLength={2000} />
         <button className="btn btn-primary" style={{ minHeight: 46 }} disabled={loading || !input.trim()} aria-label="Send"><SendHorizontal size={19} /></button>
       </form>
     </div>

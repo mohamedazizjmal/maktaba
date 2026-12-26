@@ -28,6 +28,7 @@ def create_notification(
         db.add(notif)
         db.commit()
     except Exception as e:
+        db.rollback()
         print(f"Notification error: {e}")
 
 

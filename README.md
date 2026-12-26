@@ -19,7 +19,7 @@
 **Maktaba** (مكتبة — Arabic for "library") is a next-generation reading platform that combines the best features of Goodreads with cutting-edge AI technology. Built as a full-stack data science engineering project, it offers:
 
 - 🤖 **Semantic AI recommendations** using sentence-transformers embeddings
-- 💬 **RAG-based book chatbot** powered by Groq (Qwen 3.8 27B)
+- 💬 **RAG-based book chatbot** powered by Groq (GPT-OSS 120B)
 - 👥 **Social reading** — follow, feed, book clubs, challenges
 - 📱 **Mobile app** built with React Native (Expo)
 - 💰 **$0/month** infrastructure cost
@@ -50,7 +50,7 @@
 ### 🤖 AI-Powered (Phase 2)
 - **Semantic Recommendation Engine** — sentence-transformers (all-MiniLM-L6-v2) + cosine similarity
 - **Collaborative Filtering** — Jaccard similarity with rating-weighted scoring
-- **Book Chatbot (RAG)** — Ask anything about any book, powered by Groq (Qwen 3.8 27B)
+- **Book Chatbot (RAG)** — Ask anything about any book, powered by Groq (GPT-OSS 120B)
 - **Spoiler-Safe Mode** — Get answers without plot spoilers
 - **Similar Books** — Find books semantically similar to what you're reading
 
@@ -210,7 +210,7 @@ Book context retrieval
 System prompt construction
   + Spoiler-safe mode toggle
       ↓
-Groq API → Qwen 3.8 27B
+Groq API → GPT-OSS 120B
       ↓
 Grounded, accurate answer
 ```

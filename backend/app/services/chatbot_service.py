@@ -80,8 +80,11 @@ async def chat_with_book(
 
     system_prompt = f"""You are Maktaba's AI book assistant — knowledgeable, friendly, and passionate about literature.
 
-You have detailed knowledge about the following book:
-{book_context}
+The reader has this book open:
+<book>
+{book_context}</book>
+
+When the reader says "this book", "it" or "the author", they mean the book above. Base your answer on those details and never describe a different book in its place.
 
 {spoiler_instruction}
 
@@ -91,6 +94,7 @@ Your role:
 - Recommend similar books when relevant
 - Keep responses concise and engaging (2-4 sentences unless more detail is needed)
 - If you don't know something specific, say so honestly
+- Write short paragraphs or simple bullet lists. Never use tables or HTML, because the chat can't display them
 
 Always respond in the same language the user writes in."""
 
@@ -107,8 +111,8 @@ Always respond in the same language the user writes in."""
             model=settings.GROQ_MODEL,
             messages=messages,
             max_tokens=1500,
-            temperature=0.7,
-            reasoning_format="hidden",
+            temperature=0.3,
+            include_reasoning=False,
         )
     except Exception:
         logger.exception("Groq API call failed in chat_with_book")
@@ -141,6 +145,7 @@ Your role:
 - Give reading recommendations based on preferences
 - Discuss themes, writing styles, and literary analysis
 - Keep responses engaging and concise
+- Write short paragraphs or simple bullet lists. Never use tables or HTML, because the chat can't display them
 
 Always respond in the same language the user writes in."""
 
@@ -157,7 +162,7 @@ Always respond in the same language the user writes in."""
             messages=messages,
             max_tokens=1500,
             temperature=0.7,
-            reasoning_format="hidden",
+            include_reasoning=False,
         )
     except Exception:
         logger.exception("Groq API call failed in general_book_chat")

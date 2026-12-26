@@ -1,0 +1,30 @@
+services:
+
+  backend:
+    build: ./backend
+    container_name: maktaba-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./backend/.env
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Called from the browser, so it must be the host address, not "backend"
+        NEXT_PUBLIC_API_URL: http://localhost:8000/api
+    container_name: maktaba-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped

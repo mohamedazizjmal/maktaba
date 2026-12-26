@@ -70,8 +70,10 @@
 ### 📱 Mobile App (Phase 4)
 - Full React Native app with Expo Router
 - Bottom tab navigation
-- Home, Search, Library, AI Chat, Profile screens
-- Book detail with shelf management
+- Same design as the website, with the moving background
+- Home, Library, Ask AI, Social and Profile tabs, plus search
+- Reviews, reading goals, book clubs with chat, reader pages and notifications
+- Password reset, profile editing, password change and account deletion
 - Same backend as web
 
 ---
@@ -128,7 +130,9 @@ maktaba/
         ├── (auth)/login.tsx          # Login screen
         ├── (auth)/register.tsx       # Register screen
         ├── (tabs)/home.tsx           # Home with book sections
-        ├── (tabs)/search.tsx         # Book discovery
+        ├── (tabs)/social.tsx         # Activity and readers
+        ├── search.tsx                # Book discovery
+        ├── clubs/                    # Book clubs and their chat
         ├── (tabs)/library.tsx        # Reading shelves
         ├── (tabs)/chat.tsx           # AI chatbot
         ├── (tabs)/profile.tsx        # User profile & stats

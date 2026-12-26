@@ -1,185 +1,90 @@
-import { useEffect, useState } from 'react'
-import {
-  View, Text, StyleSheet, ScrollView, Image,
-  TouchableOpacity, ActivityIndicator, Alert
-} from 'react-native'
+import { useCallback, useState } from 'react'
+import { Pressable, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { LinearGradient } from 'expo-linear-gradient'
+import { readerPath } from '../../components/People'
+import { ProgressEditor, ReviewForm, ReviewText } from '../../components/Reading'
+import { Shelf, ShelfBook } from '../../components/Shelf'
+import { Avatar, Button, Chips, Cover, Empty, Failed, Loading, S, Screen, Section, Stars, T, TextLink } from '../../components/ui'
 import api from '../../lib/api'
+import { authorsText, Book, cleanDescription, confirm, count, errorText, putOnShelf, Recommendation, Review, ShelfEntry, SHELVES, ShelfType, statusOf, useLoad } from '../../lib/books'
+import { toast } from '../../lib/toast'
+import { C } from '../../lib/theme'
+import { useAuthStore } from '../../store/authStore'
 
-export default function BookScreen() {
-  const { id } = useLocalSearchParams()
+function BookView({ id }: { id: string }) {
   const router = useRouter()
-  const [book, setBook] = useState<any>(null)
-  const [reviews, setReviews] = useState<any[]>([])
-  const [shelfType, setShelfType] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
+  const user = useAuthStore(s => s.user)
+  const [book, setBook] = useState<Book | null | 'missing'>(null)
+  const [reviews, setReviews] = useState<Review[]>([])
+  const [shelf, setShelf] = useState<ShelfEntry | null>(null)
+  const [similar, setSimilar] = useState<Recommendation[]>([])
+  const [writing, setWriting] = useState(false)
+  const [whole, setWhole] = useState(false)
 
-  useEffect(() => {
-    fetchBook()
-    fetchReviews()
-    checkShelf()
-  }, [id])
-
-  const fetchBook = async () => {
-    try {
-      const res = await api.get(`/books/${id}`)
-      setBook(res.data)
-    } catch (e) { console.error(e) }
-    finally { setLoading(false) }
-  }
-
-  const fetchReviews = async () => {
-    try {
-      const res = await api.get(`/reviews/book/${id}`)
-      setReviews(res.data)
-    } catch (e) { console.error(e) }
-  }
-
-  const checkShelf = async () => {
-    try {
-      const res = await api.get('/shelves/')
-      const shelf = res.data.find((s: any) => s.book_id === id)
-      if (shelf) setShelfType(shelf.shelf_type)
-    } catch (e) { console.error(e) }
-  }
-
-  const addToShelf = async (type: string) => {
-    try {
-      await api.post('/shelves/', { book_id: id, shelf_type: type, progress_pages: 0 })
-      setShelfType(type)
-      Alert.alert('✅', `Added to ${type.replace(/_/g, ' ')}!`)
-    } catch (e: any) {
-      Alert.alert('Error', e.response?.data?.detail || 'Error')
+  const load = useCallback(async () => {
+    api.get(`/reviews/book/${id}`).then(r => setReviews(r.data)).catch(() => {})
+    api.get<ShelfEntry[]>('/shelves/').then(r => setShelf(r.data.find(s => s.book_id === id) ?? null)).catch(() => {})
+    api.get(`/recommendations/similar/${id}`).then(r => setSimilar(r.data.similar || [])).catch(() => {})
+    try { setBook((await api.get(`/books/${id}`)).data) } catch (e) {
+      if (![404, 422].includes(statusOf(e) ?? 0)) throw e
+      setBook('missing')
     }
+  }, [id])
+  const { failed, refreshing, refresh } = useLoad(load)
+
+  if (book === 'missing') return <Screen center><Empty title="This book isn't here" action={<Button primary onPress={() => router.replace('/search')}>Find a book</Button>}>It may have been removed, or the link is wrong.</Empty></Screen>
+  if (!book) return <Screen>{failed ? <Failed onRetry={refresh} /> : <Loading />}</Screen>
+
+  const choose = async (type: ShelfType) => {
+    if (shelf?.shelf_type === type) return
+    try { setShelf(await putOnShelf(id, type)) } catch (e) { toast(errorText(e, 'The book was not moved. Try again.'), 'bad') }
   }
-
-  if (loading) return (
-    <View style={styles.centered}>
-      <ActivityIndicator size="large" color="#A855F7" />
-    </View>
-  )
-
-  if (!book) return (
-    <View style={styles.centered}>
-      <Text style={{ color: 'white', fontSize: 48 }}>📚</Text>
-      <Text style={{ color: '#6B7280', marginTop: 8 }}>Book not found</Text>
-    </View>
-  )
+  const mine = reviews.find(r => r.username === user?.username)
+  const removeReview = () => confirm('Delete your review?', 'It will be gone for good.', 'Delete', async () => {
+    try { await api.delete(`/reviews/${mine!.id}`); toast('Review deleted'); refresh() } catch (e) { toast(errorText(e, 'The review was not deleted. Try again.'), 'bad') }
+  })
+  const about = book.description ? cleanDescription(book.description) : ''
+  const facts = [book.publish_year, book.page_count && count(book.page_count, 'page')].filter(Boolean).join(', ')
 
   return (
-    <ScrollView style={styles.container}>
-      {/* Cover & Info */}
-      <View style={styles.header}>
-        {book.cover_url ? (
-          <Image source={{ uri: book.cover_url }} style={styles.cover} />
-        ) : (
-          <View style={[styles.cover, styles.placeholder]}>
-            <Text style={{ fontSize: 48 }}>📚</Text>
+    <Screen onRefresh={refresh} refreshing={refreshing}>
+      <View style={{ alignItems: 'center', gap: 6 }}>
+        <View style={{ boxShadow: '0 18px 50px rgba(168,85,247,0.4)', borderRadius: 4, marginBottom: 18 }}><Cover src={book.cover_url} title={book.title} authors={book.authors} width={168} /></View>
+        <T kind="h1" style={{ textAlign: 'center' }}>{book.title}</T>
+        <T style={{ color: '#DADAE6', textAlign: 'center' }}>{authorsText(book.authors)}</T>
+        {!!facts && <T kind="small">{facts}</T>}
+        {book.average_rating > 0 && <View style={[S.row, { gap: 8 }]}><Stars value={book.average_rating} /><T kind="small">{book.average_rating.toFixed(1)} from {count(book.ratings_count, 'rating')}</T></View>}
+        {!!book.genres?.length && <T kind="small" style={{ textAlign: 'center' }}>{book.genres.slice(0, 4).join(', ')}</T>}
+      </View>
+      <View style={{ marginTop: 24, gap: 18 }}>
+        <Chips items={SHELVES.map(s => ({ value: s.type, label: s.label }))} value={shelf?.shelf_type} onPress={choose} />
+        {shelf?.shelf_type === 'reading' && <ProgressEditor key={`${shelf.id}-${shelf.progress_pages}`} shelf={shelf} pageCount={book.page_count} onChange={setShelf} />}
+        <Button icon="chatbubble-ellipses-outline" onPress={() => router.push(`/ask/${id}`)}>Ask AI about this book</Button>
+      </View>
+
+      {!!about && <Section title="About this book"><T kind="soft" numberOfLines={whole ? undefined : 8}>{about}</T>{about.length > 380 && <TextLink onPress={() => setWhole(!whole)}>{whole ? 'Show less' : 'Read more'}</TextLink>}</Section>}
+
+      <Section title={`Reviews ${reviews.length || ''}`} action={!mine && !writing && <Button small onPress={() => setWriting(true)}>Write a review</Button>}>
+        {writing && <ReviewForm bookId={id} review={mine} onDone={() => { setWriting(false); refresh() }} onCancel={() => setWriting(false)} />}
+        {reviews.length === 0 && !writing && <T style={{ color: C.muted }}>No reviews yet. Yours could be the first.</T>}
+        {reviews.filter(r => !(writing && r === mine)).map(r => (
+          <View key={r.id} style={S.item}>
+            <Pressable role="link" disabled={!r.username} onPress={() => router.push(readerPath(r.username!))} style={S.row}>
+              <Avatar name={r.username} size={38} />
+              <View style={{ flex: 1 }}><T kind="bold">{r === mine ? 'You' : r.username ? `@${r.username}` : 'Former member'}</T><T kind="small">{new Date(r.created_at).toLocaleDateString()}</T></View>
+              <Stars value={r.rating} />
+            </Pressable>
+            <ReviewText key={r.content} review={r} />
+            {r === mine && <View style={[S.row, { marginTop: 12 }]}><Button small onPress={() => setWriting(true)}>Edit</Button><Button small onPress={removeReview}>Delete</Button></View>}
           </View>
-        )}
-        <Text style={styles.title}>{book.title}</Text>
-        <Text style={styles.authors}>{book.authors?.join(', ') || 'Unknown author'}</Text>
-
-        {/* Meta */}
-        <View style={styles.meta}>
-          {book.publish_year && <Text style={styles.metaItem}>📅 {book.publish_year}</Text>}
-          {book.page_count && <Text style={styles.metaItem}>📄 {book.page_count} pages</Text>}
-          {book.average_rating > 0 && <Text style={styles.metaItem}>⭐ {book.average_rating.toFixed(1)}</Text>}
-        </View>
-
-        {/* Shelf buttons */}
-        <View style={styles.shelfButtons}>
-          {[
-            { type: 'want_to_read', label: '📖 Want', color: '#3B82F6' },
-            { type: 'reading', label: '📚 Reading', color: '#6366F1' },
-            { type: 'read', label: '✅ Read', color: '#10B981' },
-          ].map(btn => (
-            <TouchableOpacity key={btn.type} onPress={() => addToShelf(btn.type)} style={[
-              styles.shelfBtn,
-              shelfType === btn.type && { backgroundColor: btn.color, borderColor: btn.color }
-            ]}>
-              <Text style={styles.shelfBtnText}>{btn.label}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* AI Chat */}
-        <TouchableOpacity onPress={() => router.push('/(tabs)/chat')} style={styles.aiBtn}>
-          <LinearGradient colors={['rgba(168,85,247,0.2)', 'rgba(99,102,241,0.2)']} style={styles.aiGradient}>
-            <Text style={styles.aiBtnText}>🤖 Ask AI about this book</Text>
-          </LinearGradient>
-        </TouchableOpacity>
-      </View>
-
-      {/* Description */}
-      {book.description && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>About this book</Text>
-          <Text style={styles.description}>{book.description}</Text>
-        </View>
-      )}
-
-      {/* Reviews */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Reviews ({reviews.length})</Text>
-        {reviews.length === 0 ? (
-          <Text style={styles.emptyText}>No reviews yet — be the first!</Text>
-        ) : (
-          reviews.map(review => (
-            <View key={review.id} style={styles.reviewCard}>
-              <View style={styles.reviewHeader}>
-                <LinearGradient colors={['#6366F1', '#A855F7']} style={styles.reviewAvatar}>
-                  <Text style={{ color: 'white', fontSize: 12, fontWeight: '700' }}>
-                    {review.username?.[0]?.toUpperCase()}
-                  </Text>
-                </LinearGradient>
-                <View>
-                  <Text style={styles.reviewUsername}>@{review.username}</Text>
-                  <Text style={styles.reviewRating}>{'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}</Text>
-                </View>
-              </View>
-              {review.contains_spoiler && (
-                <Text style={styles.spoilerBadge}>⚠️ Spoiler</Text>
-              )}
-              {review.content && (
-                <Text style={styles.reviewContent}>{review.content}</Text>
-              )}
-            </View>
-          ))
-        )}
-      </View>
-
-      <View style={{ height: 32 }} />
-    </ScrollView>
+        ))}
+      </Section>
+      {similar.length > 0 && <Section title="Similar books"><Shelf>{similar.map(b => <ShelfBook key={b.id} id={b.id} title={b.title} authors={b.authors} cover={b.cover_url} />)}</Shelf></Section>}
+    </Screen>
   )
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0D0B1E' },
-  centered: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#0D0B1E' },
-  header: { alignItems: 'center', padding: 24, paddingTop: 32 },
-  cover: { width: 160, height: 230, borderRadius: 12, marginBottom: 20, shadowColor: '#A855F7', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.3, shadowRadius: 16, elevation: 10 },
-  placeholder: { backgroundColor: 'rgba(99,102,241,0.2)', justifyContent: 'center', alignItems: 'center' },
-  title: { fontSize: 22, fontWeight: '800', color: 'white', textAlign: 'center', marginBottom: 8 },
-  authors: { fontSize: 15, color: '#9CA3AF', marginBottom: 16 },
-  meta: { flexDirection: 'row', gap: 12, marginBottom: 20, flexWrap: 'wrap', justifyContent: 'center' },
-  metaItem: { color: '#6B7280', fontSize: 13, backgroundColor: 'rgba(255,255,255,0.06)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 50 },
-  shelfButtons: { flexDirection: 'row', gap: 8, marginBottom: 12, flexWrap: 'wrap', justifyContent: 'center' },
-  shelfBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 50, borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)', backgroundColor: 'rgba(255,255,255,0.06)' },
-  shelfBtnText: { color: 'white', fontSize: 13, fontWeight: '600' },
-  aiBtn: { width: '100%', marginTop: 8 },
-  aiGradient: { borderRadius: 12, padding: 14, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(168,85,247,0.3)' },
-  aiBtnText: { color: '#A855F7', fontSize: 14, fontWeight: '600' },
-  section: { margin: 16, backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 16, padding: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  sectionTitle: { color: 'white', fontSize: 16, fontWeight: '700', marginBottom: 12 },
-  description: { color: '#9CA3AF', fontSize: 14, lineHeight: 22 },
-  emptyText: { color: '#6B7280', fontSize: 14 },
-  reviewCard: { borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.06)', paddingBottom: 16, marginBottom: 16 },
-  reviewHeader: { flexDirection: 'row', gap: 10, alignItems: 'center', marginBottom: 8 },
-  reviewAvatar: { width: 32, height: 32, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
-  reviewUsername: { color: 'white', fontSize: 13, fontWeight: '600' },
-  reviewRating: { color: '#F59E0B', fontSize: 12 },
-  spoilerBadge: { color: '#EF4444', fontSize: 11, backgroundColor: 'rgba(239,68,68,0.15)', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 50, alignSelf: 'flex-start', marginBottom: 8 },
-  reviewContent: { color: '#9CA3AF', fontSize: 13, lineHeight: 20 },
-})
+export default function BookPage() {
+  const { id } = useLocalSearchParams<{ id: string }>()
+  return <BookView key={id} id={id} />
+}

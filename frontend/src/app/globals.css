@@ -20,7 +20,9 @@
   --line-strong: rgba(255, 255, 255, 0.18);
   --action: linear-gradient(100deg, #6366F1, #7C3AED 65%, #A855F7);
   --display: var(--font-display), system-ui, sans-serif;
-  --body: var(--font-body), var(--font-display), system-ui, sans-serif;
+  /* var(--font-body) ends in an Arial fallback that has Arabic letters, so name
+     Figtree alone first and let Arabic text reach Alexandria */
+  --body: Figtree, var(--font-display), var(--font-body), system-ui, sans-serif;
   color-scheme: dark;
 }
 

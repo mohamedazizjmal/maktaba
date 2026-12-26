@@ -7,15 +7,15 @@ const ROWS: [number, string][][] = [
   [[9267242, '1984'], [11480483, 'The Name of the Wind'], [418324, 'The Prophet'], [12646537, 'The Hunger Games'], [14348537, 'Pride and Prejudice'], [9411873, 'Crime and Punishment'], [11481354, 'Dune']],
 ]
 
-/** Decorative wall of covers, so it is hidden from screen readers. */
+/** Decorative wall of covers, so it is hidden from screen readers. Each row holds four copies so it can slide without an end. */
 export default function Bookcase() {
   return (
     <div className="bookcase" aria-hidden="true">
       {ROWS.map((row, i) => (
         <div className="shelf case-row" key={i}>
           <div className="shelf-track">
-            {row.map(([id, title]) => (
-              <div className="shelf-item" key={id}>
+            {[...row, ...row, ...row, ...row].map(([id, title], n) => (
+              <div className="shelf-item" key={n}>
                 <div className="shelf-slot"><Cover src={`https://covers.openlibrary.org/b/id/${id}-M.jpg`} title={title} /></div>
               </div>
             ))}

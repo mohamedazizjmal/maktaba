@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Alexandria, Figtree } from "next/font/google";
 import { Toaster } from "react-hot-toast";
+import Backdrop from "@/components/Backdrop";
 import "./globals.css";
 
 // Alexandria draws Latin and Arabic as one family, so "Maktaba" and "مكتبة" match.
@@ -17,6 +18,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" className={`${display.variable} ${body.variable}`}>
       <body>
+        <Backdrop />
         {children}
         <Toaster
           position="bottom-right"

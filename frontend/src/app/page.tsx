@@ -2,7 +2,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import Bookcase from '@/components/Bookcase'
 import Spines from '@/components/Spines'
-import { Bar, Cover, Glow } from '@/components/ui'
+import { Avatar, Bar, Cover, Glow, Stars } from '@/components/ui'
 
 export default function Landing() {
   return (
@@ -35,7 +35,7 @@ export default function Landing() {
             <h2>Know what page you&rsquo;re on</h2>
             <p>Sort books into Want to read, Reading and Read. Save your page when you stop, then rate and review the book when you finish.</p>
           </div>
-          <div className="now" aria-hidden="true">
+          <div className="now fills" aria-hidden="true">
             <Glow src="https://covers.openlibrary.org/b/id/8739376-M.jpg" />
             <Cover src="https://covers.openlibrary.org/b/id/8739376-M.jpg" title="Circe" />
             <div>
@@ -47,12 +47,12 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="feature">
+        <section className="feature flip">
           <div>
             <h2>Ask about a book, skip the ending</h2>
             <p>Talk through themes, characters or what to read next. Spoiler-safe mode is on until you turn it off.</p>
           </div>
-          <div style={{ display: 'grid', gap: 20 }}>
+          <div className="talk">
             <p className="msg-user" style={{ justifySelf: 'end' }}>I just started Dune. Why does everyone care so much about spice?</p>
             <p className="msg-ai">It extends life, sharpens the mind and makes travel between stars possible, and it is found on only one planet. Whoever holds Arrakis holds everyone else&rsquo;s future. I&rsquo;ll leave who that turns out to be for you to find out.</p>
           </div>
@@ -63,17 +63,46 @@ export default function Landing() {
             <h2>Set a goal and fill the shelf</h2>
             <p>Choose how many books you want to read this year. Each one you finish takes its place, and the leaderboard shows how other readers are doing.</p>
           </div>
-          <Spines goal={24} read={15} />
+          <div className="grows">
+            <Spines goal={18} read={11} />
+            <p className="muted" style={{ marginTop: 4 }}><b style={{ color: 'var(--text)' }}>11 of 18</b> books read</p>
+          </div>
         </section>
 
-        <section className="pair" style={{ padding: '40px 0 80px' }}>
-          <div><h3>Recommendations with reasons</h3><p className="muted" style={{ marginTop: 8 }}>Suggestions come from the books you shelve and rate, and each one says why it was picked.</p></div>
-          <div><h3>Friends and followers</h3><p className="muted" style={{ marginTop: 8 }}>Follow other readers to see what they start, finish and review.</p></div>
-          <div><h3>Book clubs</h3><p className="muted" style={{ marginTop: 8 }}>Start a club or join one, then talk about the book in the group chat.</p></div>
+        <section className="trio">
+          <div>
+            <div className="scene" aria-hidden="true">
+              <div className="scene-books">
+                <Cover src="https://covers.openlibrary.org/b/id/11480483-M.jpg" title="The Name of the Wind" />
+                <Cover src="https://covers.openlibrary.org/b/id/8739376-M.jpg" title="Circe" />
+                <Cover src="https://covers.openlibrary.org/b/id/14627509-M.jpg" title="The Hobbit" />
+              </div>
+              <p className="small" style={{ color: 'var(--purple-soft)' }}>Because you like fantasy</p>
+            </div>
+            <h3>Recommendations with reasons</h3>
+            <p>Suggestions come from the books you shelve and rate, and each one says why it was picked.</p>
+          </div>
+          <div>
+            <div className="scene" aria-hidden="true">
+              <div className="row"><Avatar name="Lina" size={38} /><p className="small"><b>Lina</b> finished Beloved<br /><Stars value={5} size={14} /></p></div>
+              <div className="row"><Avatar name="Omar" size={38} /><p className="small"><b>Omar</b> started The Prophet</p></div>
+            </div>
+            <h3>Friends and followers</h3>
+            <p>Follow other readers to see what they start, finish and review.</p>
+          </div>
+          <div>
+            <div className="scene" aria-hidden="true">
+              <p className="msg-user small" style={{ alignSelf: 'flex-start', background: 'rgba(255, 255, 255, 0.1)', borderRadius: '16px 16px 16px 4px' }}>Chapter 9. I need to talk.</p>
+              <p className="msg-user small">No spoilers, I&rsquo;m on 7!</p>
+            </div>
+            <h3>Book clubs</h3>
+            <p>Start a club or join one, then talk about the book in the group chat.</p>
+          </div>
         </section>
       </div>
 
       <section className="closing" id="about">
+        <span className="closing-word" lang="ar" aria-hidden="true">مكتبة</span>
         <Image src="/logo.png" alt="" width={84} height={84} style={{ margin: '0 auto 24px' }} />
         <h2>Built by a reader, for readers</h2>
         <p>Maktaba began as a data science engineering project: an attempt at what Goodreads could have been. Its book data comes from Open Library.</p>

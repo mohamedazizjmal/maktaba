@@ -13,12 +13,12 @@ function formatAnswer(text: string) {
   return text
     .replace(/^([ \t]*)[*-][ \t]+/gm, '$1• ')
     .replace(/^#{1,6}[ \t]+(.+)$/gm, (_, title: string) => `**${title.replace(/\*\*/g, '')}**`)
-    .split(/(\*\*.+?\*\*|\*[^*\n]+\*)/g)
+    .split(/(\*\*.+?\*\*(?!\*)|\*[^*\n]+\*|(?<!\w)_[^_\n]+_(?!\w))/g)
     .map((part, i) => {
       if (i % 2 === 0) return part
       if (!part.startsWith('**')) return <em key={i}>{part.slice(1, -1)}</em>
       // Book titles are often italic inside bold
-      return <strong key={i}>{part.slice(2, -2).replace(/\*/g, '')}</strong>
+      return <strong key={i}>{part.slice(2, -2).replace(/\*|(?<!\w)_|_(?!\w)/g, '')}</strong>
     })
 }
 

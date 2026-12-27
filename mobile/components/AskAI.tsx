@@ -13,11 +13,11 @@ interface Message { role: 'user' | 'assistant'; content: string; failed?: boolea
 const formatAnswer = (text: string) => text
   .replace(/^([ \t]*)[*-][ \t]+/gm, '$1• ')
   .replace(/^#{1,6}[ \t]+(.+)$/gm, (_, title: string) => `**${title.replace(/\*\*/g, '')}**`)
-  .split(/(\*\*.+?\*\*|\*[^*\n]+\*)/g)
+  .split(/(\*\*.+?\*\*(?!\*)|\*[^*\n]+\*|(?<!\w)_[^_\n]+_(?!\w))/g)
   .map((part, i) => {
     if (i % 2 === 0) return part
     if (!part.startsWith('**')) return <Text key={i} style={{ fontFamily: F.italic }}>{part.slice(1, -1)}</Text>
-    return <Text key={i} style={{ fontFamily: F.bold, color: C.text }}>{part.slice(2, -2).replace(/\*/g, '')}</Text>
+    return <Text key={i} style={{ fontFamily: F.bold, color: C.text }}>{part.slice(2, -2).replace(/\*|(?<!\w)_|_(?!\w)/g, '')}</Text>
   })
 
 export default function AskAI({ bookId }: { bookId?: string }) {

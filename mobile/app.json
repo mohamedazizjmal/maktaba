@@ -42,6 +42,13 @@
     "web": {
       "favicon": "./assets/favicon.png",
       "bundler": "metro"
-    }
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "e73d139b-ad2a-4573-bb59-d9f3e4625c40"
+      }
+    },
+    "owner": "mazizjmal"
   }
 }

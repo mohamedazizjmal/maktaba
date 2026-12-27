@@ -1,17 +1,21 @@
 import { create } from 'zustand'
-import * as SecureStore from 'expo-secure-store'
+import { getItem, removeItem, setItem } from '../lib/storage'
 
-interface User {
+export interface User {
   id: string
   email: string
   username: string
   full_name: string | null
+  bio?: string | null
 }
 
 interface AuthStore {
   user: User | null
   token: string | null
+  /** False until the saved session has been read from the phone. */
+  ready: boolean
   setAuth: (user: User, token: string) => Promise<void>
+  setUser: (user: User) => Promise<void>
   logout: () => Promise<void>
   loadAuth: () => Promise<void>
 }
@@ -19,21 +23,29 @@ interface AuthStore {
 export const useAuthStore = create<AuthStore>((set) => ({
   user: null,
   token: null,
+  ready: false,
   setAuth: async (user, token) => {
-    await SecureStore.setItemAsync('token', token)
-    await SecureStore.setItemAsync('user', JSON.stringify(user))
     set({ user, token })
+    await setItem('token', token)
+    await setItem('user', JSON.stringify(user))
+  },
+  setUser: async (user) => {
+    set({ user })
+    await setItem('user', JSON.stringify(user))
   },
   logout: async () => {
-    await SecureStore.deleteItemAsync('token')
-    await SecureStore.deleteItemAsync('user')
     set({ user: null, token: null })
+    await removeItem('token')
+    await removeItem('user')
   },
   loadAuth: async () => {
-    const token = await SecureStore.getItemAsync('token')
-    const userStr = await SecureStore.getItemAsync('user')
-    if (token && userStr) {
-      set({ token, user: JSON.parse(userStr) })
+    try {
+      const [token, user] = await Promise.all([getItem('token'), getItem('user')])
+      if (token && user) set({ token, user: JSON.parse(user) })
+    } catch {
+      // Unreadable storage means signing in again
+    } finally {
+      set({ ready: true })
     }
   },
 }))

@@ -1,246 +1,111 @@
-import { useEffect, useState, useCallback } from 'react'
-import {
-  View, Text, ScrollView, StyleSheet, TouchableOpacity,
-  Image, RefreshControl, ActivityIndicator, FlatList
-} from 'react-native'
-import { useRouter } from 'expo-router'
+import { useCallback, useEffect, useState } from 'react'
+import { FlatList, Pressable, RefreshControl, View } from 'react-native'
 import { LinearGradient } from 'expo-linear-gradient'
+import { useRouter } from 'expo-router'
+import { ProgressEditor } from '../../components/Reading'
+import { ResultShelf, Shelf, ShelfBook } from '../../components/Shelf'
+import { Button, Cover, Failed, Loading, Screen, Section, SlowNote, T, TextLink } from '../../components/ui'
 import api from '../../lib/api'
+import { authorsText, Book, Recommendation, SearchBook, searchBooks, ShelfEntry, useLoad } from '../../lib/books'
+import { C } from '../../lib/theme'
 import { useAuthStore } from '../../store/authStore'
 
-const SECTIONS = [
-  { title: '🔥 Trending', query: 'bestseller 2024' },
-  { title: '🚀 Science Fiction', query: 'science fiction' },
-  { title: '🔍 Mystery', query: 'mystery thriller' },
-  { title: '🧙 Fantasy', query: 'fantasy epic' },
-  { title: '📈 Self Development', query: 'self help' },
-  { title: '💑 Romance', query: 'romance novel' },
+const GENRES = [
+  { title: 'Trending', query: 'bestseller 2024' },
+  { title: 'Science fiction', query: 'science fiction' },
+  { title: 'Mystery and thriller', query: 'mystery thriller' },
+  { title: 'Philosophy', query: 'philosophy stoicism' },
+  { title: 'Self development', query: 'self help productivity' },
+  { title: 'Fantasy', query: 'fantasy epic' },
+  { title: 'Romance', query: 'romance novel' },
+  { title: 'History', query: 'history biography' },
 ]
+// The list drops shelves far off screen, so remember what they held
+const kept = new Map<string, SearchBook[]>()
 
-interface Book {
-  open_library_id: string
-  title: string
-  authors: string[]
-  cover_url: string | null
-  publish_year: number | null
+function GenreShelf({ title, query }: { title: string; query: string }) {
+  const router = useRouter()
+  const [books, setBooks] = useState(kept.get(query))
+  useEffect(() => {
+    if (kept.has(query)) return
+    let live = true
+    searchBooks(query, 12).then(b => { kept.set(query, b); if (live) setBooks(b) }).catch(() => { if (live) setBooks([]) })
+    return () => { live = false }
+  }, [query])
+  if (books?.length === 0) return null
+  return (
+    <Section title={title} action={<TextLink onPress={() => router.push({ pathname: '/search', params: { q: query } })}>See more</TextLink>}>
+      {books ? <ResultShelf books={books} /> : <View style={{ height: 250 }}><Loading /></View>}
+    </Section>
+  )
 }
 
-export default function HomeScreen() {
+export default function Home() {
   const router = useRouter()
-  const { user } = useAuthStore()
-  const [profile, setProfile] = useState<any>(null)
-  const [shelves, setShelves] = useState<any[]>([])
-  const [recommendations, setRecommendations] = useState<any[]>([])
-  const [sections, setSections] = useState<{ title: string, books: Book[] }[]>([])
-  const [refreshing, setRefreshing] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const user = useAuthStore(s => s.user)
+  const [shelves, setShelves] = useState<ShelfEntry[] | null>(null)
+  const [recs, setRecs] = useState<Recommendation[]>([])
+  const [pages, setPages] = useState<{ id: string; count: number | null } | null>(null)
 
-  const fetchAll = useCallback(async () => {
-    try {
-      const [profileRes, shelvesRes, recsRes] = await Promise.all([
-        api.get('/auth/me'),
-        api.get('/shelves/'),
-        api.get('/recommendations/'),
-      ])
-      setProfile(profileRes.data)
-      setShelves(shelvesRes.data)
-      setRecommendations(recsRes.data.recommendations || [])
-
-      // Fetch book sections
-      const sectionResults = await Promise.all(
-        SECTIONS.slice(0, 4).map(async (s) => {
-          try {
-            const res = await api.get(`/books/search?q=${s.query}&limit=8`)
-            return { title: s.title, books: res.data }
-          } catch {
-            return { title: s.title, books: [] }
-          }
-        })
-      )
-      setSections(sectionResults.filter(s => s.books.length > 0))
-    } catch (e) { console.error(e) }
-    finally { setLoading(false); setRefreshing(false) }
+  const load = useCallback(async () => {
+    api.get('/recommendations/').then(r => setRecs(r.data.recommendations || [])).catch(() => {})
+    setShelves((await api.get('/shelves/')).data)
   }, [])
+  const { failed, refreshing, refresh } = useLoad(load)
 
-  useEffect(() => { fetchAll() }, [])
+  const byNewest = (a: ShelfEntry, b: ShelfEntry) => b.created_at.localeCompare(a.created_at)
+  const reading = (shelves ?? []).filter(s => s.shelf_type === 'reading').sort((a, b) => b.progress_pages - a.progress_pages || byNewest(a, b))
+  const waiting = (shelves ?? []).filter(s => s.shelf_type === 'want_to_read').sort(byNewest)
+  const now = reading[0]
+  const nowId = now?.book_id
+  useEffect(() => {
+    if (nowId) api.get<Book>(`/books/${nowId}`).then(r => setPages({ id: nowId, count: r.data.page_count })).catch(() => {})
+  }, [nowId])
 
-  const onRefresh = () => { setRefreshing(true); fetchAll() }
+  const hour = new Date().getHours()
+  const name = user?.full_name?.split(' ')[0] || user?.username
+  const library = <TextLink onPress={() => router.navigate('/library')}>Open library</TextLink>
 
-  const openBook = async (book: Book) => {
-    try {
-      const saved = await api.post(`/books/save?ol_id=${book.open_library_id}`)
-      router.push(`/book/${saved.data.id}`)
-    } catch (e) { console.error(e) }
-  }
+  const top = (
+    <View>
+      <T kind="h1">Good {hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}{name ? `, ${name}` : ''}</T>
+      {!!shelves?.length && <T style={{ color: C.muted, marginTop: 4 }}>{reading.length} in progress, {waiting.length} waiting, {shelves.length - reading.length - waiting.length} finished</T>}
 
-  const addToShelf = async (book: Book, shelf_type: string) => {
-    try {
-      const saved = await api.post(`/books/save?ol_id=${book.open_library_id}`)
-      await api.post('/shelves/', { book_id: saved.data.id, shelf_type, progress_pages: 0 })
-      fetchAll()
-    } catch (e) { console.error(e) }
-  }
-
-  const BookCard = ({ book }: { book: Book }) => (
-    <TouchableOpacity style={styles.bookCard} onPress={() => openBook(book)}>
-      {book.cover_url ? (
-        <Image source={{ uri: book.cover_url }} style={styles.bookCover} />
-      ) : (
-        <View style={[styles.bookCover, styles.bookCoverPlaceholder]}>
-          <Text style={{ fontSize: 32 }}>📚</Text>
-        </View>
+      {shelves === null ? (failed ? <Failed onRetry={refresh} /> : <><Loading /><SlowNote busy /></>) : (
+        <LinearGradient colors={['#312E81', '#4C1D95', '#2A1B4E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 20, padding: 18, marginTop: 20 }}>
+          {now ? (
+            <>
+              <Pressable role="link" aria-label={now.book_title ?? 'Book'} onPress={() => router.push(`/book/${now.book_id}`)} style={{ flexDirection: 'row', gap: 16, marginBottom: 18 }}>
+                <Cover src={now.book_cover} title={now.book_title} authors={now.book_authors} width={104} />
+                <View style={{ flex: 1, justifyContent: 'center', gap: 4 }}>
+                  <T kind="small" style={{ color: C.soft }}>Continue reading</T>
+                  <T kind="h2" numberOfLines={4}>{now.book_title}</T>
+                  <T kind="small" numberOfLines={2} style={{ color: '#C5C5D6' }}>{authorsText(now.book_authors)}</T>
+                </View>
+              </Pressable>
+              <ProgressEditor key={`${now.id}-${now.progress_pages}`} shelf={now} pageCount={pages?.id === now.book_id ? pages.count : null} onChange={next => setShelves(all => all!.map(s => (s.id === next.id ? next : s)))} />
+            </>
+          ) : (
+            <>
+              <T kind="h2">{shelves.length ? 'What are you reading next?' : 'Put your first book on the shelf'}</T>
+              <T style={{ color: '#C5C5D6', marginTop: 8, marginBottom: 18 }}>Find the book you’re reading now and add it to Reading. It will wait for you here with your page saved.</T>
+              <Button primary icon="search" onPress={() => router.push('/search')}>Find a book</Button>
+            </>
+          )}
+        </LinearGradient>
       )}
-      <Text style={styles.bookTitle} numberOfLines={2}>{book.title}</Text>
-      <Text style={styles.bookAuthor} numberOfLines={1}>{book.authors?.[0] || ''}</Text>
-      <View style={styles.shelfButtons}>
-        {[
-          { emoji: '📖', type: 'want_to_read' },
-          { emoji: '📚', type: 'reading' },
-          { emoji: '✅', type: 'read' },
-        ].map(btn => (
-          <TouchableOpacity
-            key={btn.type}
-            onPress={() => addToShelf(book, btn.type)}
-            style={styles.shelfBtn}
-          >
-            <Text style={{ fontSize: 14 }}>{btn.emoji}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-    </TouchableOpacity>
-  )
 
-  if (loading) return (
-    <View style={styles.centered}>
-      <ActivityIndicator size="large" color="#A855F7" />
-      <Text style={styles.loadingText}>Loading your library...</Text>
+      {reading.length > 1 && <Section title="Also reading" action={library}><Shelf>{reading.slice(1).map(s => <ShelfBook key={s.id} id={s.book_id} title={s.book_title} authors={s.book_authors} cover={s.book_cover}>{s.progress_pages > 0 && <T kind="small">Page {s.progress_pages}</T>}</ShelfBook>)}</Shelf></Section>}
+      {recs.length > 0 && <Section title="Picked for you"><Shelf>{recs.map(r => <ShelfBook key={r.id} id={r.id} title={r.title} authors={r.authors} cover={r.cover_url}><T kind="small" style={{ color: C.purpleSoft, fontSize: 13 }}>{r.reason}</T></ShelfBook>)}</Shelf></Section>}
+      {waiting.length > 0 && <Section title="Waiting on your shelf" action={library}><Shelf>{waiting.map(s => <ShelfBook key={s.id} id={s.book_id} title={s.book_title} authors={s.book_authors} cover={s.book_cover} />)}</Shelf></Section>}
     </View>
   )
 
-  const hour = new Date().getHours()
-  const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
-
   return (
-    <ScrollView
-      style={styles.container}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#A855F7" />}
-    >
-      {/* Hero */}
-      <LinearGradient colors={['rgba(99,102,241,0.2)', 'rgba(168,85,247,0.1)', 'transparent']} style={styles.hero}>
-        <Text style={styles.greeting}>{greeting},</Text>
-        <Text style={styles.userName}>{profile?.full_name?.split(' ')[0] || profile?.username} 👋</Text>
-        <View style={styles.statsRow}>
-          {[
-            { label: 'Reading', count: shelves.filter(s => s.shelf_type === 'reading').length, color: '#6366F1' },
-            { label: 'Read', count: shelves.filter(s => s.shelf_type === 'read').length, color: '#10B981' },
-            { label: 'Want', count: shelves.filter(s => s.shelf_type === 'want_to_read').length, color: '#3B82F6' },
-          ].map(stat => (
-            <View key={stat.label} style={styles.statItem}>
-              <Text style={[styles.statCount, { color: stat.color }]}>{stat.count}</Text>
-              <Text style={styles.statLabel}>{stat.label}</Text>
-            </View>
-          ))}
-        </View>
-      </LinearGradient>
-
-      {/* Currently Reading */}
-      {shelves.filter(s => s.shelf_type === 'reading').length > 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>📖 Currently Reading</Text>
-          <FlatList
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            data={shelves.filter(s => s.shelf_type === 'reading')}
-            keyExtractor={item => item.id}
-            renderItem={({ item }) => (
-              <TouchableOpacity
-                style={styles.currentlyReadingCard}
-                onPress={() => router.push(`/book/${item.book_id}`)}
-              >
-                {item.book_cover ? (
-                  <Image source={{ uri: item.book_cover }} style={styles.currentlyReadingCover} />
-                ) : (
-                  <View style={[styles.currentlyReadingCover, styles.bookCoverPlaceholder]}>
-                    <Text style={{ fontSize: 24 }}>📚</Text>
-                  </View>
-                )}
-                <Text style={styles.bookTitle} numberOfLines={2}>{item.book_title}</Text>
-              </TouchableOpacity>
-            )}
-            contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
-          />
-        </View>
-      )}
-
-      {/* AI Recommendations */}
-      {recommendations.length > 0 && (
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>🤖 For You</Text>
-          <FlatList
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            data={recommendations}
-            keyExtractor={item => item.id}
-            renderItem={({ item }) => (
-              <TouchableOpacity style={styles.bookCard} onPress={() => router.push(`/book/${item.id}`)}>
-                {item.cover_url ? (
-                  <Image source={{ uri: item.cover_url }} style={styles.bookCover} />
-                ) : (
-                  <View style={[styles.bookCover, styles.bookCoverPlaceholder]}>
-                    <Text style={{ fontSize: 32 }}>📚</Text>
-                  </View>
-                )}
-                <Text style={styles.bookTitle} numberOfLines={2}>{item.title}</Text>
-                <Text style={styles.bookAuthor} numberOfLines={1}>{item.authors?.[0] || ''}</Text>
-                <Text style={styles.reasonTag}>{item.reason}</Text>
-              </TouchableOpacity>
-            )}
-            contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
-          />
-        </View>
-      )}
-
-      {/* Book Sections */}
-      {sections.map(section => (
-        <View key={section.title} style={styles.section}>
-          <Text style={styles.sectionTitle}>{section.title}</Text>
-          <FlatList
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            data={section.books}
-            keyExtractor={item => item.open_library_id}
-            renderItem={({ item }) => <BookCard book={item} />}
-            contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}
-          />
-        </View>
-      ))}
-
-      <View style={{ height: 24 }} />
-    </ScrollView>
+    <Screen fixed>
+      <FlatList data={GENRES} keyExtractor={g => g.title} renderItem={({ item }) => <GenreShelf {...item} />} ListHeaderComponent={top}
+        initialNumToRender={1} maxToRenderPerBatch={1} windowSize={3} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 18, paddingBottom: 40 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={C.purpleSoft} colors={[C.purple]} progressBackgroundColor={C.raised} />} />
+    </Screen>
   )
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0D0B1E' },
-  centered: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#0D0B1E' },
-  loadingText: { color: '#6B7280', marginTop: 12, fontSize: 14 },
-  hero: { padding: 24, paddingTop: 32 },
-  greeting: { fontSize: 16, color: '#9CA3AF', marginBottom: 4 },
-  userName: { fontSize: 28, fontWeight: '800', color: 'white', marginBottom: 20 },
-  statsRow: { flexDirection: 'row', gap: 20 },
-  statItem: { alignItems: 'center' },
-  statCount: { fontSize: 24, fontWeight: '800' },
-  statLabel: { fontSize: 11, color: '#6B7280', marginTop: 2 },
-  section: { marginTop: 24 },
-  sectionTitle: { fontSize: 18, fontWeight: '700', color: 'white', marginBottom: 12, paddingHorizontal: 16 },
-  bookCard: { width: 140, backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  bookCover: { width: 140, height: 190, resizeMode: 'cover' },
-  bookCoverPlaceholder: { backgroundColor: 'rgba(99,102,241,0.2)', justifyContent: 'center', alignItems: 'center' },
-  bookTitle: { fontSize: 12, fontWeight: '600', color: 'white', padding: 8, paddingBottom: 2 },
-  bookAuthor: { fontSize: 11, color: '#6B7280', paddingHorizontal: 8, paddingBottom: 6 },
-  shelfButtons: { flexDirection: 'row', gap: 4, padding: 8, paddingTop: 4 },
-  shelfBtn: { flex: 1, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 6, padding: 6, alignItems: 'center' },
-  reasonTag: { fontSize: 10, color: '#818CF8', paddingHorizontal: 8, paddingBottom: 8 },
-  currentlyReadingCard: { width: 120, backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(99,102,241,0.3)' },
-  currentlyReadingCover: { width: 120, height: 160, resizeMode: 'cover' },
-})

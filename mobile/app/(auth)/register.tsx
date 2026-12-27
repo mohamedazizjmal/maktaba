@@ -1,111 +1,44 @@
 import { useState } from 'react'
-import {
-  View, Text, TextInput, TouchableOpacity,
-  StyleSheet, ScrollView, Alert, ActivityIndicator
-} from 'react-native'
 import { useRouter } from 'expo-router'
-import { LinearGradient } from 'expo-linear-gradient'
+import AuthFrame from '../../components/AuthFrame'
+import { Button, Field, Problem, SlowNote, TextLink } from '../../components/ui'
 import api from '../../lib/api'
+import { errorText } from '../../lib/books'
 import { useAuthStore } from '../../store/authStore'
 
-export default function RegisterScreen() {
+export default function Register() {
   const router = useRouter()
-  const { setAuth } = useAuthStore()
-  const [form, setForm] = useState({ email: '', username: '', password: '', full_name: '' })
-  const [loading, setLoading] = useState(false)
+  const setAuth = useAuthStore(s => s.setAuth)
+  const [form, setForm] = useState({ full_name: '', username: '', email: '', password: '' })
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const bind = (key: keyof typeof form) => ({ value: form[key], onChangeText: (v: string) => setForm(f => ({ ...f, [key]: v })) })
 
-  const handleRegister = async () => {
-    if (!form.email || !form.username || !form.password) {
-      Alert.alert('Error', 'Please fill in all required fields')
-      return
-    }
-    setLoading(true)
+  const submit = async () => {
+    if (busy) return
+    if (!form.username.trim() || !form.email.trim()) return setError('Enter a username and your email.')
+    if (form.password.length < 8) return setError('Your password needs at least 8 characters.')
+    setBusy(true)
+    setError('')
     try {
-      const res = await api.post('/auth/register', form)
-      await setAuth(res.data.user, res.data.access_token)
-      router.replace('/(tabs)/home')
-    } catch (err: any) {
-      Alert.alert('Error', err.response?.data?.detail || 'Registration failed')
-    } finally {
-      setLoading(false)
+      const { data } = await api.post('/auth/register', { ...form, full_name: form.full_name.trim(), username: form.username.trim(), email: form.email.trim() })
+      await setAuth(data.user, data.access_token)
+    } catch (e) {
+      setError(errorText(e, 'Could not reach Maktaba. Check your connection and try again.'))
+      setBusy(false)
     }
   }
 
   return (
-    <>
-    <Stack.Screen options={{ headerShown: false }} />
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.logoContainer}>
-        <Text style={styles.logoEmoji}>📚</Text>
-        <Text style={styles.logoText}>Join Maktaba</Text>
-        <Text style={styles.subtitle}>Start your reading journey</Text>
-      </View>
-
-      <View style={styles.form}>
-        {[
-          { label: 'Full Name', key: 'full_name', placeholder: 'John Doe', type: 'default' },
-          { label: 'Username *', key: 'username', placeholder: 'johndoe', type: 'default' },
-          { label: 'Email *', key: 'email', placeholder: 'you@example.com', type: 'email-address' },
-          { label: 'Password *', key: 'password', placeholder: '••••••••', type: 'default' },
-        ].map(field => (
-          <View key={field.key}>
-            <Text style={styles.label}>{field.label}</Text>
-            <TextInput
-              style={styles.input}
-              value={(form as any)[field.key]}
-              onChangeText={v => setForm({ ...form, [field.key]: v })}
-              placeholder={field.placeholder}
-              placeholderTextColor="#4B5563"
-              keyboardType={field.type as any}
-              autoCapitalize="none"
-              secureTextEntry={field.key === 'password'}
-            />
-          </View>
-        ))}
-
-        <TouchableOpacity onPress={handleRegister} disabled={loading} style={styles.buttonWrapper}>
-          <LinearGradient
-            colors={['#6366F1', '#A855F7']}
-            start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-            style={styles.button}
-          >
-            {loading
-              ? <ActivityIndicator color="white" />
-              : <Text style={styles.buttonText}>Create Account →</Text>
-            }
-          </LinearGradient>
-        </TouchableOpacity>
-
-        <TouchableOpacity onPress={() => router.push('/(auth)/login')} style={styles.linkButton}>
-          <Text style={styles.linkText}>
-            Already have an account? <Text style={styles.linkHighlight}>Sign in</Text>
-          </Text>
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
-    </>
+    <AuthFrame title="Start your shelf" intro="Create a free account to keep track of what you read.">
+      <Problem>{error}</Problem>
+      <Field label="Full name (optional)" {...bind('full_name')} autoComplete="name" maxLength={80} />
+      <Field label="Username" {...bind('username')} autoCapitalize="none" autoCorrect={false} autoComplete="username-new" />
+      <Field label="Email" {...bind('email')} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" />
+      <Field label="Password, at least 8 characters" {...bind('password')} secureTextEntry autoCapitalize="none" autoComplete="new-password" onSubmitEditing={submit} />
+      <Button primary busy={busy} onPress={submit} style={{ marginVertical: 8 }}>Create account</Button>
+      <SlowNote busy={busy} />
+      <TextLink onPress={() => router.dismissTo('/login')} style={{ marginTop: 12 }}>Already have an account? Sign in</TextLink>
+    </AuthFrame>
   )
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0D0B1E' },
-  content: { flexGrow: 1, justifyContent: 'center', padding: 24 },
-  logoContainer: { alignItems: 'center', marginBottom: 40 },
-  logoEmoji: { fontSize: 56, marginBottom: 12 },
-  logoText: { fontSize: 28, fontWeight: '800', color: 'white', marginBottom: 6 },
-  subtitle: { fontSize: 15, color: '#9CA3AF' },
-  form: { gap: 8 },
-  label: { color: '#9CA3AF', fontSize: 13, fontWeight: '500', marginBottom: 4 },
-  input: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 12, padding: 16, color: 'white', fontSize: 15,
-    marginBottom: 8,
-  },
-  buttonWrapper: { marginTop: 8 },
-  button: { borderRadius: 12, padding: 16, alignItems: 'center' },
-  buttonText: { color: 'white', fontSize: 16, fontWeight: '700' },
-  linkButton: { alignItems: 'center', marginTop: 16 },
-  linkText: { color: '#6B7280', fontSize: 14 },
-  linkHighlight: { color: '#818CF8', fontWeight: '600' },
-})

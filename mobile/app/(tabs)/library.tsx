@@ -1,110 +1,99 @@
-import { useEffect, useState, useCallback } from 'react'
-import {
-  View, Text, FlatList, StyleSheet, TouchableOpacity,
-  Image, RefreshControl, ScrollView
-} from 'react-native'
+import { useCallback, useState } from 'react'
+import { View } from 'react-native'
 import { useRouter } from 'expo-router'
+import { BookReview, ReviewForm } from '../../components/Reading'
+import { Shelf, ShelfBook } from '../../components/Shelf'
+import { Button, Empty, Failed, Loading, S, Screen, Sheet, T, Tabs } from '../../components/ui'
 import api from '../../lib/api'
+import { confirm, errorText, putOnShelf, Review, ShelfEntry, shelfLabel, SHELVES, ShelfType, useLoad } from '../../lib/books'
+import { toast } from '../../lib/toast'
+import { C } from '../../lib/theme'
 
-const TABS = [
-  { key: 'reading', label: '📚 Reading', color: '#6366F1' },
-  { key: 'want_to_read', label: '📖 Want to Read', color: '#3B82F6' },
-  { key: 'read', label: '✅ Read', color: '#10B981' },
-]
+const EMPTY_SHELF: Record<ShelfType, string> = {
+  reading: 'Nothing in progress. Move a book here when you start it.',
+  want_to_read: 'Nothing waiting. Save books here for later.',
+  read: 'No finished books yet.',
+}
+const ORDER: ShelfType[] = ['reading', 'want_to_read', 'read']
 
-export default function LibraryScreen() {
+export default function Library() {
   const router = useRouter()
-  const [shelves, setShelves] = useState<any[]>([])
-  const [activeTab, setActiveTab] = useState('reading')
-  const [refreshing, setRefreshing] = useState(false)
+  const [tab, setTab] = useState<'shelves' | 'reviews'>('shelves')
+  const [shelves, setShelves] = useState<ShelfEntry[] | null>(null)
+  const [reviews, setReviews] = useState<Review[]>([])
+  const [reviewing, setReviewing] = useState<ShelfEntry | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
+  const [moving, setMoving] = useState<ShelfEntry | null>(null)
 
-  const fetchShelves = useCallback(async () => {
-    try {
-      const res = await api.get('/shelves/')
-      setShelves(res.data)
-    } catch (e) { console.error(e) }
-    finally { setRefreshing(false) }
+  const load = useCallback(async () => {
+    const [s, r] = await Promise.all([api.get('/shelves/'), api.get('/reviews/me')])
+    setShelves(s.data)
+    setReviews(r.data)
   }, [])
+  const { failed, refreshing, refresh } = useLoad(load)
 
-  useEffect(() => { fetchShelves() }, [])
+  const move = async (entry: ShelfEntry, type: ShelfType) => {
+    if (type === entry.shelf_type) return
+    try {
+      const next = await putOnShelf(entry.book_id, type)
+      setShelves(all => all!.map(s => (s.id === entry.id ? next : s)))
+    } catch (e) { toast(errorText(e), 'bad') }
+  }
+  const remove = (entry: ShelfEntry) => confirm('Remove this book?', `“${entry.book_title}” leaves your library, with your saved page.`, 'Remove', async () => {
+    try {
+      await api.delete(`/shelves/${entry.id}`)
+      setShelves(all => all!.filter(s => s.id !== entry.id))
+      toast('Removed from your library')
+    } catch (e) { toast(errorText(e), 'bad') }
+  })
+  const removeReview = (r: Review) => confirm('Delete this review?', `Your review of “${r.book_title}” will be gone for good.`, 'Delete', async () => {
+    try {
+      await api.delete(`/reviews/${r.id}`)
+      setReviews(all => all.filter(x => x.id !== r.id))
+      toast('Review deleted')
+    } catch (e) { toast(errorText(e, 'The review was not deleted. Try again.'), 'bad') }
+  })
 
-  const filtered = shelves.filter(s => s.shelf_type === activeTab)
-  const activeColor = TABS.find(t => t.key === activeTab)?.color || '#6366F1'
+  if (shelves === null) return <Screen onRefresh={refresh} refreshing={refreshing}>{failed ? <Failed onRetry={refresh} /> : <Loading />}</Screen>
+  const reviewed = new Set(reviews.map(r => r.book_id))
+  const find = <Button primary icon="search" onPress={() => router.push('/search')}>Find a book</Button>
 
   return (
-    <View style={styles.container}>
-      {/* Tab selector */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll}>
-        <View style={styles.tabs}>
-          {TABS.map(tab => (
-            <TouchableOpacity
-              key={tab.key}
-              style={[styles.tab, activeTab === tab.key && { backgroundColor: tab.color }]}
-              onPress={() => setActiveTab(tab.key)}
-            >
-              <Text style={[styles.tabText, activeTab === tab.key && { color: 'white' }]}>
-                {tab.label}
-                <Text style={styles.tabCount}> ({shelves.filter(s => s.shelf_type === tab.key).length})</Text>
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </ScrollView>
+    <Screen onRefresh={refresh} refreshing={refreshing}>
+      <Tabs value={tab} onChange={setTab} tabs={[{ key: 'shelves', label: `Shelves ${shelves.length}` }, { key: 'reviews', label: `Reviews ${reviews.length}` }]} />
+      {tab === 'shelves' && (shelves.length === 0 ? <Empty title="Your shelves are empty" action={find}>Search for something you’ve read or want to read, then add it to a shelf.</Empty> : ORDER.map((type, i) => {
+        const books = shelves.filter(s => s.shelf_type === type)
+        return (
+          <View key={type} style={{ marginTop: i ? 34 : 0 }}>
+            <T kind="h2">{shelfLabel(type)} <T kind="h2" style={{ color: C.muted }}>{books.length}</T></T>
+            {books.length === 0 ? <T style={{ color: C.muted, marginTop: 6 }}>{EMPTY_SHELF[type]}</T> : (
+              <Shelf>{books.map(s => (
+                <ShelfBook key={s.id} id={s.book_id} title={s.book_title} authors={s.book_authors} cover={s.book_cover}>
+                  {type === 'reading' && s.progress_pages > 0 && <T kind="small">Page {s.progress_pages}</T>}
+                  <View style={{ gap: 8, marginTop: 10 }}>
+                    <Button small onPress={() => setMoving(s)}>Move</Button>
+                    {type === 'read' && !reviewed.has(s.book_id) && <Button small onPress={() => { setReviewing(s); setTab('reviews') }}>Review</Button>}
+                  </View>
+                </ShelfBook>
+              ))}</Shelf>
+            )}
+          </View>
+        )
+      }))}
 
-      {filtered.length === 0 ? (
-        <View style={styles.empty}>
-          <Text style={{ fontSize: 48, marginBottom: 12 }}>📚</Text>
-          <Text style={styles.emptyText}>No books here yet</Text>
-          <Text style={styles.emptySubtext}>Search for books and add them!</Text>
-        </View>
-      ) : (
-        <FlatList
-          data={filtered}
-          keyExtractor={item => item.id}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchShelves() }} tintColor="#A855F7" />}
-          contentContainerStyle={{ padding: 16, gap: 12 }}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={[styles.bookRow, { borderLeftColor: activeColor }]}
-              onPress={() => router.push(`/book/${item.book_id}`)}
-            >
-              {item.book_cover ? (
-                <Image source={{ uri: item.book_cover }} style={styles.cover} />
-              ) : (
-                <View style={[styles.cover, styles.placeholder]}>
-                  <Text style={{ fontSize: 20 }}>📚</Text>
-                </View>
-              )}
-              <View style={styles.bookInfo}>
-                <Text style={styles.bookTitle} numberOfLines={2}>{item.book_title || 'Unknown'}</Text>
-                <Text style={styles.bookAuthor} numberOfLines={1}>{item.book_authors?.join(', ')}</Text>
-                {item.progress_pages > 0 && (
-                  <Text style={styles.progress}>Page {item.progress_pages}</Text>
-                )}
-              </View>
-            </TouchableOpacity>
-          )}
-        />
+      {tab === 'reviews' && (
+        <>
+          {reviewing && <ReviewForm key={reviewing.id} bookId={reviewing.book_id} title={reviewing.book_title} onDone={() => { setReviewing(null); refresh() }} onCancel={() => setReviewing(null)} />}
+          {reviews.length === 0 && !reviewing && <Empty title="No reviews yet">Finish a book, then choose Review under it on your Read shelf.</Empty>}
+          {reviews.map(r => editing === r.id
+            ? <ReviewForm key={r.id} bookId={r.book_id} title={r.book_title} review={r} onDone={() => { setEditing(null); refresh() }} onCancel={() => setEditing(null)} />
+            : <BookReview key={r.id} review={r}><View style={[S.row, { marginTop: 12 }]}><Button small onPress={() => setEditing(r.id)}>Edit</Button><Button small onPress={() => removeReview(r)}>Delete</Button></View></BookReview>)}
+        </>
       )}
-    </View>
+      <Sheet title={moving?.book_title ?? ''} open={!!moving} onClose={() => setMoving(null)} items={moving ? [
+        ...SHELVES.map(s => ({ label: s.label, on: s.type === moving.shelf_type, onPress: () => move(moving, s.type) })),
+        { label: 'Remove from library', danger: true, onPress: () => remove(moving) },
+      ] : []} />
+    </Screen>
   )
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0D0B1E' },
-  tabScroll: { maxHeight: 60 },
-  tabs: { flexDirection: 'row', gap: 8, padding: 12 },
-  tab: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 50, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
-  tabText: { color: '#6B7280', fontSize: 13, fontWeight: '600' },
-  tabCount: { fontWeight: '400' },
-  empty: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  emptyText: { color: 'white', fontSize: 16, fontWeight: '600', marginBottom: 4 },
-  emptySubtext: { color: '#6B7280', fontSize: 14 },
-  bookRow: { flexDirection: 'row', gap: 12, backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', borderLeftWidth: 3 },
-  cover: { width: 60, height: 85, resizeMode: 'cover' },
-  placeholder: { backgroundColor: 'rgba(99,102,241,0.2)', justifyContent: 'center', alignItems: 'center' },
-  bookInfo: { flex: 1, justifyContent: 'center', paddingVertical: 12, paddingRight: 12 },
-  bookTitle: { color: 'white', fontSize: 14, fontWeight: '600', marginBottom: 4 },
-  bookAuthor: { color: '#6B7280', fontSize: 12, marginBottom: 4 },
-  progress: { color: '#A855F7', fontSize: 11 },
-})

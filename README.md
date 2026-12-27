@@ -290,6 +290,9 @@ cd mobile
 npm install
 npx expo start
 # Scan QR code with Expo Go app
+
+# Build an Android APK (needs a free Expo account)
+npx eas-cli@latest build -p android --profile preview
 ```
 
 ---
